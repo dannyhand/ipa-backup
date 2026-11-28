@@ -171,8 +171,7 @@ internal fun MainActivity.zipArtwork(afc: AfcClient, owner: String, label: Strin
         val z = AfcZipper(afc, zos)
         z.addStoredBytes(("Album artwork backup made by IPA Backup on $stamp from $owner (no library database).\n" +
             "Restore it with Tools › Music library › Artwork… › Restore artwork only.\n").toByteArray(), "README.txt")
-        z.exclude = { it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) || it.endsWith(AfcSafeRestore.NEW_SUFFIX) }
-        for (dir in ART_DIRS) if (runCatching { afc.stat(dir) }.isSuccess) z.addTree(dir, dir.trimStart('/') + "/")
+        addArtworkTrees(afc, z)
         zos.finish()
         zos.flush()
         t.commit()
@@ -204,14 +203,14 @@ internal fun MainActivity.confirmArtworkRestore(device: UsbDevice, uri: android.
         .setMessage("Puts back ${art.size} artwork files from this backup. The library database isn't changed." +
             (if (names.any { isLibraryDbEntry(it) }) "\n\n(This is a full library backup; only its artwork is used.)" else "") +
             "\n\nThe current artwork is backed up to this phone first. Close the Music app first; the device restarts afterwards.")
-        .setPositiveButton("Restore") { _, _ -> runArtworkRestore(device, uri) }
+        .setPositiveButton("Restore") { _, _ -> runArtworkRestore(device, uri, art.size.toLong()) }
         .setNegativeButton("Cancel", null)
         .show()
 }
 
 private fun isLibraryDbEntry(name: String) = name.startsWith(LIB_DIR.trimStart('/') + "/") && !isArtworkEntry(name)
 
-internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.Uri) {
+internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.Uri, total: Long) {
     log("\nRestoring artwork…")
     runOnDevice(device) { mux, lockdown ->
         var ok = false
@@ -220,12 +219,18 @@ internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.
             log("Backing up the current artwork first…")
             zipArtwork(afc, lockdown.deviceName, " (before artwork restore)")
             log("Copying the artwork to the device under temporary names…")
+            var copied = 0L
             val r = contentResolver.openInputStream(uri)!!.use {
                 AfcSafeRestore.restore(afc, it, allowedTop = setOf("iTunes_Control"),
-                    include = { n -> isArtworkEntry(n) && !n.endsWith(AfcSafeRestore.BACKUP_SUFFIX) })
+                    include = { n -> isArtworkEntry(n) && !n.endsWith(AfcSafeRestore.BACKUP_SUFFIX) },
+                    onFile = { progress(++copied, total, "Copying") },
+                    onSwap = { d, n -> if (n > 50) progress(d.toLong(), n.toLong(), "Swapping in") })
             }
             val old = artworkBackupCopies(afc)
-            old.forEach { runCatching { afc.remove(it) } }
+            for ((i, p) in old.withIndex()) {
+                runCatching { afc.remove(p) }
+                if (old.size > 50) progress(i + 1L, old.size.toLong(), "Removing old copies")
+            }
             log("Restored ${r.files} artwork files ✓ (${r.replaced} replaced; the previous ones are in the \"before artwork restore\" backup on this phone)")
             ok = true
         }
@@ -237,6 +242,20 @@ internal fun MainActivity.restartForMusic(mux: UsbMux, lockdown: DeviceSession) 
     runCatching { withService(mux, lockdown, DiagnosticsRelay.SERVICE) { DiagnosticsRelay(it).restart() } }
         .onSuccess { log("Restarting the device so the Music app reloads.") }
         .onFailure { log("Couldn't restart (${it.message}); restart the device yourself before opening Music.") }
+}
+
+/** Adds both artwork folders to [z], one cover folder at a time so the progress bar moves. Skips swap leftovers. */
+internal fun MainActivity.addArtworkTrees(afc: AfcClient, z: AfcZipper) {
+    val before = z.exclude
+    z.exclude = { before(it) || it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) || it.endsWith(AfcSafeRestore.NEW_SUFFIX) }
+    if (runCatching { afc.stat(ART_DIR) }.isSuccess) z.addTree(ART_DIR, ART_DIR.trimStart('/') + "/")
+    val subs = runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList()).sorted()
+    val prefix = LIB_ART_DIR.trimStart('/') + "/"
+    for ((i, sub) in subs.withIndex()) {
+        progress(i.toLong(), subs.size.toLong(), "Artwork")
+        z.addTree(LIB_ART_DIR, prefix) { it == sub }
+    }
+    z.exclude = before
 }
 
 // ---------------------------------------------------------------- compress
@@ -288,12 +307,14 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             log("Finding large covers…")
             val big = ArrayList<Pair<String, Long>>()
             var seen = 0
-            for (sub in runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList())) {
+            val subs = runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList())
+            for ((si, sub) in subs.withIndex()) {
+                progress(si.toLong(), subs.size.toLong(), "Finding large covers")
                 val dir = "$LIB_ART_DIR/$sub"
                 for (n in runCatching { afc.readDir(dir) }.getOrDefault(emptyList())) {
                     if (!n.endsWith(ARTWORK_ORIGINAL_SUFFIX)) continue
                     val size = runCatching { afc.stat("$dir/$n").size }.getOrDefault(0L)
-                    if (++seen % 500 == 0) log("  checked $seen covers…")
+                    seen++
                     if (size > ARTWORK_MAX_BYTES) big += "$dir/$n" to size
                 }
             }
@@ -317,7 +338,8 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
                     runCatching { saveBytes("${i + 1} before - $name", testFolder, orig) }
                     runCatching { saveBytes("${i + 1} after - $name", testFolder, small) }
                     log("  ${i + 1}. $name: ${humanSize(size)} → ${humanSize(small.size.toLong())}")
-                } else if ((i + 1) % 100 == 0) log("  ${i + 1} of ${todo.size}…")
+                }
+                progress(i.toLong(), todo.size.toLong(), "Compressing")
                 before += size
                 after += small.size
                 replacements += path to small

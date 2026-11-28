@@ -68,6 +68,8 @@ class UiState {
     /** The task currently running, e.g. "Backing up apps"; null when idle. */
     var task by mutableStateOf<String?>(null)
     var stopVisible by mutableStateOf(false)
+    /** Fraction done (0–1) of the current task when it's known; null for an indeterminate bar. */
+    var progress by mutableStateOf<Float?>(null)
     var stopLabel by mutableStateOf("Stop")
     var stopEnabled by mutableStateOf(true)
     /** "Danny Hand Jr · iOS 6.1.6" once a device has been seen. */
@@ -158,7 +160,7 @@ private fun StatusCard(state: UiState, onStop: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         when {
-                            busy -> state.task ?: "Working…"
+                            busy -> (state.task ?: "Working…") + (state.progress?.let { " · ${(it * 100).toInt()}%" } ?: "")
                             state.device != null -> "Ready"
                             else -> "Connect your iPod"
                         },
@@ -178,7 +180,13 @@ private fun StatusCard(state: UiState, onStop: () -> Unit) {
                 }
             }
             AnimatedVisibility(busy) {
-                LinearProgressIndicator(
+                val p = state.progress
+                if (p != null) LinearProgressIndicator(
+                    progress = { p },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                ) else LinearProgressIndicator(
                     Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp),

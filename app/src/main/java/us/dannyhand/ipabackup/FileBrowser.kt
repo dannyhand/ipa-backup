@@ -639,6 +639,8 @@ internal fun MainActivity.downloadPath(afc: AfcClient, saver: IpaSaver, path: St
 /** Runs a file operation on the browser's worker thread. Returns false if the connection was lost. */
 internal fun MainActivity.fileOp(op: () -> Unit): Boolean = try {
     op(); true
+} catch (e: MainActivity.StopNowException) {
+    log("Stopped."); stopMode = MainActivity.StopMode.NONE; setStopButtonVisible(true, afterItem = false); true
 } catch (e: AfcException) {
     log("  FAILED: ${e.message}"); true
 } catch (e: Exception) {
@@ -721,7 +723,8 @@ internal fun MainActivity.renamePath(afc: AfcClient, cmd: BrowserCmd.Rename) {
 internal fun MainActivity.deletePaths(afc: AfcClient, items: List<BrowserItem>) {
     log("\nDeleting ${items.size} item${if (items.size == 1) "" else "s"}…")
     var files = 0
-    for (item in items) {
+    for ((idx, item) in items.withIndex()) {
+        if (items.size > 1) progress(idx.toLong(), items.size.toLong(), "Deleting")
         files += afc.removeTree(item.path)
         log("  ✓ ${item.path}")
     }
@@ -736,7 +739,8 @@ internal fun MainActivity.deletePaths(afc: AfcClient, items: List<BrowserItem>) 
 internal fun MainActivity.pastePaths(afc: AfcClient, cmd: BrowserCmd.Paste, viaAfc2: Boolean) {
     val verb = if (cmd.move) "Moving" else "Copying"
     log("\n$verb ${cmd.items.size} item${if (cmd.items.size == 1) "" else "s"} to ${cmd.dir}")
-    for (item in cmd.items) {
+    for ((idx, item) in cmd.items.withIndex()) {
+        if (cmd.items.size > 1) progress(idx.toLong(), cmd.items.size.toLong(), verb)
         val src = item.path.trimEnd('/')
         val name = src.substringAfterLast('/')
         if (cmd.dir == src || cmd.dir.startsWith("$src/")) { log("  skipped $name: can't put a folder inside itself"); continue }
@@ -771,8 +775,8 @@ internal fun MainActivity.copyTree(afc: AfcClient, src: String, dst: String, via
         prefs.edit().putString(PREF_PARTIAL_UPLOAD, (if (viaAfc2) "afc2:" else "afc:") + dst).commit()
         try {
             tmp.inputStream().use { afc.writeFile(dst, it, tmp.length()) }
-        } catch (ex: AfcException) {
-            runCatching { afc.remove(dst) }
+        } catch (ex: Exception) {
+            AfcClient.unstoppable { runCatching { afc.remove(dst) } }
             throw ex
         }
         prefs.edit().remove(PREF_PARTIAL_UPLOAD).apply()

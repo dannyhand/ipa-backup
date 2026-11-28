@@ -288,9 +288,9 @@ internal fun MainActivity.zipMusicLibrary(afc: AfcClient, owner: String, artwork
         // The cover images live inside the library folder on iOS 6; leave them out unless artwork was asked for.
         // Leftovers of earlier swaps (the previous database kept as .backup) aren't part of the library.
         z.addTree(LIB_DIR, LIB_DIR.trimStart('/') + "/") { name ->
-            (artwork || name != "Artwork") && !name.endsWith(".backup") && !name.endsWith(".ipabackup-new")
+            name != "Artwork" && !name.endsWith(".backup") && !name.endsWith(".ipabackup-new")
         }
-        if (artwork && runCatching { afc.stat(ART_DIR) }.isSuccess) z.addTree(ART_DIR, ART_DIR.trimStart('/') + "/")
+        if (artwork) addArtworkTrees(afc, z)
         zos.finish()
         zos.flush()
         t.commit()
@@ -352,14 +352,21 @@ internal fun MainActivity.runMusicLibraryRestore(device: UsbDevice, uri: android
                     .map { "$dir/$it" }.filter { it !in inZip }
             }
             log("Copying the backup to the device under temporary names…")
+            var copied = 0L
+            val total = zipNames.size.toLong()
             val r = contentResolver.openInputStream(uri)!!.use {
-                AfcSafeRestore.restore(afc, it, allowedTop = setOf("iTunes_Control"), retire = stale)
+                AfcSafeRestore.restore(afc, it, allowedTop = setOf("iTunes_Control"), retire = stale,
+                    onFile = { progress(++copied, total, "Copying") },
+                    onSwap = { d, n -> if (n > 50) progress(d.toLong(), n.toLong(), "Swapping in") })
             }
             // The swap keeps each replaced file as .backup. For artwork that's thousands of files (hundreds of MB) the
             // phone already has in the "before restore" zip, so they're removed; the database's .backup copies stay.
             val artCopies = artworkBackupCopies(afc)
             var removed = 0
-            for (p in artCopies) if (runCatching { afc.remove(p) }.isSuccess) removed++
+            for ((i, p) in artCopies.withIndex()) {
+                if (runCatching { afc.remove(p) }.isSuccess) removed++
+                if (artCopies.size > 50) progress(i + 1L, artCopies.size.toLong(), "Removing old artwork copies")
+            }
             log("Restored ${r.files} files ✓ (${r.replaced} replaced; the previous database files are kept on the device as .backup files" +
                 (if (removed > 0) ", and $removed old artwork copies were removed: they're in the \"before restore\" backup on this phone" else "") + ")")
         }

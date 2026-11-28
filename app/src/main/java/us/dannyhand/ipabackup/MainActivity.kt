@@ -183,6 +183,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
     // ---------------------------------------------------------------- UI setup
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AfcClient.stopCheck = { checkStopNow() }
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
@@ -350,6 +351,10 @@ class MainActivity : androidx.activity.ComponentActivity() {
         if (busy) { log("Busy, please wait for the current operation to finish."); return }
         busy = true
         ui.task = lastHeadline
+        // Every device task can be stopped: AFC requests check stopMode (see AfcClient.stopCheck). Tasks that also
+        // stop cleanly between items turn on "After this item" with setStopButtonVisible(true).
+        if (!ui.stopVisible) { stopMode = StopMode.NONE; setStopButtonVisible(true, afterItem = false) }
+        lastProgressLog = System.currentTimeMillis()
         Thread {
             try {
                 AppleUsbTransport.open(usbManager, device, this::log).use { usb ->
@@ -364,12 +369,17 @@ class MainActivity : androidx.activity.ComponentActivity() {
                         }
                     }
                 }
+            } catch (e: StopNowException) {
+                log("Stopped.")
             } catch (e: Exception) {
-                log("ERROR: ${e.javaClass.simpleName}: ${e.message}")
+                if (stopMode == StopMode.NOW) log("Stopped.") else log("ERROR: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
                 busy = false
                 ui.connected = false
                 ui.task = null
+                ui.progress = null
+                setStopButtonVisible(false)
+                stopMode = StopMode.NONE
                 keepScreenOn(false)
                 after()
             }
@@ -458,10 +468,35 @@ class MainActivity : androidx.activity.ComponentActivity() {
         if (stopMode == StopMode.NOW) throw StopNowException()
     }
 
-    internal fun setStopButtonVisible(visible: Boolean) = runOnUiThread {
-        ui.stopVisible = visible
-        ui.stopEnabled = true
-        ui.stopLabel = "Stop"
+    /** Whether the running task can stop between items ("After this item"), or only right away. */
+    @Volatile internal var stopAfterItem = true
+
+    internal fun setStopButtonVisible(visible: Boolean, afterItem: Boolean = true) {
+        ui.stopVisible = visible // set at once so runOnDevice sees it; the rest on the UI thread
+        stopAfterItem = afterItem
+        runOnUiThread {
+            ui.stopVisible = visible
+            ui.stopEnabled = true
+            ui.stopLabel = "Stop"
+        }
+    }
+
+    @Volatile internal var lastProgressLog = 0L
+
+    /**
+     * Reports how far the current task is: the bar on the status card shows it, the log gets a line at most
+     * every 10 seconds, and it's a point where Stop now takes effect.
+     */
+    internal fun progress(done: Long, total: Long, what: String) {
+        AfcClient.checkStop()
+        if (total <= 0) return
+        val f = (done.toFloat() / total).coerceIn(0f, 1f)
+        runOnUiThread { ui.progress = f }
+        val now = System.currentTimeMillis()
+        if (now - lastProgressLog >= 10_000 && done < total) {
+            lastProgressLog = now
+            log("  $what: ${(f * 100).toInt()}% ($done of $total)")
+        }
     }
 
     internal fun confirmStop() {
@@ -475,10 +510,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
                 ui.stopLabel = "Stopping…"
                 log("\nStopping now…")
             }
-            .setNeutralButton("After this item") { _, _ ->
-                stopMode = StopMode.AFTER_CURRENT
-                ui.stopLabel = "Stopping after this item (tap to stop now)"
-                log("\nWill stop after the current item finishes.")
+            .apply {
+                if (stopAfterItem) setNeutralButton("After this item") { _, _ ->
+                    stopMode = StopMode.AFTER_CURRENT
+                    ui.stopLabel = "Stopping after this item (tap to stop now)"
+                    log("\nWill stop after the current item finishes.")
+                }
             }
             .setNegativeButton("Keep going", null)
             .show()

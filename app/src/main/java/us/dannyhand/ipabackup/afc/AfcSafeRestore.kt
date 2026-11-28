@@ -26,6 +26,7 @@ object AfcSafeRestore {
         retire: List<String> = emptyList(),
         onFile: (String) -> Unit = {},
         include: (String) -> Boolean = { true },
+        onSwap: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): Result {
         val targets = ArrayList<String>()
         val made = HashSet<String>()
@@ -53,10 +54,10 @@ object AfcSafeRestore {
                 }
             }
         } catch (e: Exception) {
-            for (t in targets) runCatching { afc.remove(t + NEW_SUFFIX) }
+            AfcClient.unstoppable { for (t in targets) runCatching { afc.remove(t + NEW_SUFFIX) } }
             throw e
         }
-        return Result(targets.size, swap(afc, targets, retire))
+        return Result(targets.size, AfcClient.unstoppable { swap(afc, targets, retire, onSwap) })
     }
 
     /** The same, for files given directly: device path → contents. Written in order, then swapped in together. */
@@ -75,14 +76,14 @@ object AfcSafeRestore {
                 onFile(target)
             }
         } catch (e: Exception) {
-            for (t in targets) runCatching { afc.remove(t + NEW_SUFFIX) }
+            AfcClient.unstoppable { for (t in targets) runCatching { afc.remove(t + NEW_SUFFIX) } }
             throw e
         }
-        return Result(targets.size, swap(afc, targets, retire))
+        return Result(targets.size, AfcClient.unstoppable { swap(afc, targets, retire) })
     }
 
     /** Step 2: current files to .backup, new ones into place. Returns how many existing files were replaced. */
-    private fun swap(afc: AfcClient, targets: List<String>, retire: List<String>): Int {
+    private fun swap(afc: AfcClient, targets: List<String>, retire: List<String>, onSwap: (Int, Int) -> Unit = { _, _ -> }): Int {
         fun exists(p: String) = runCatching { afc.fileInfo(p) }.isSuccess
         fun moveAside(p: String): Boolean {
             if (!exists(p)) return false
@@ -92,9 +93,10 @@ object AfcSafeRestore {
         }
         var replaced = 0
         for (p in retire) if (p !in targets) moveAside(p)
-        for (t in targets) {
+        for ((i, t) in targets.withIndex()) {
             if (moveAside(t)) replaced++
             afc.rename(t + NEW_SUFFIX, t)
+            onSwap(i + 1, targets.size)
         }
         return replaced
     }

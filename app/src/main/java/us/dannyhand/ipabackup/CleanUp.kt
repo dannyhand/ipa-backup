@@ -189,7 +189,10 @@ internal fun MainActivity.startCleanup() {
                 oldCopies = (listOf(LIB_DIR, "$LIB_DIR/iTunes Library.itlp").flatMap { dir ->
                     runCatching { afc.readDir(dir) }.getOrDefault(emptyList()).filter { it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) }.map { "$dir/$it" }
                 } + artworkBackupCopies(afc)).also { if (it.size > 200) log("Measuring ${it.size} old music library copies…") }
-                    .map { p -> Leftover(p, runCatching { afc.stat(p).size }.getOrDefault(0L)) }
+                    .let { all -> all.mapIndexed { i, p ->
+                        if (all.size > 200) progress(i.toLong(), all.size.toLong(), "Measuring")
+                        Leftover(p, runCatching { afc.stat(p).size }.getOrDefault(0L))
+                    } }
             }
             // An upload cut off mid-copy. It may have been written through AFC2 (whole filesystem).
             prefs.getString(PREF_PARTIAL_UPLOAD, null)?.let { saved ->
@@ -325,7 +328,11 @@ internal fun MainActivity.runCleanup(device: UsbDevice?, archives: List<Leftover
                 log("Deleted $n unfinished install${if (n == 1) "" else "s"} (${humanSize(staged.sumOf { it.size })}) ✓")
             }
             if (oldCopies.isNotEmpty()) {
-                val n = oldCopies.count { runCatching { afc.remove(it.name) }.isSuccess }
+                var n = 0
+                for ((i, c) in oldCopies.withIndex()) {
+                    if (runCatching { afc.remove(c.name) }.isSuccess) n++
+                    if (oldCopies.size > 50) progress(i + 1L, oldCopies.size.toLong(), "Deleting old copies")
+                }
                 log("Deleted $n old music library cop${if (n == 1) "y" else "ies"} (${humanSize(oldCopies.sumOf { it.size })}) ✓")
             }
         }

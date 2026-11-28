@@ -20,6 +20,23 @@ class AfcClient(private val conn: ByteConnection) {
 
     companion object {
         const val SERVICE = "com.apple.afc"
+
+        /**
+         * Called before every request on every connection; the app throws from it when the user taps Stop now,
+         * so any AFC task can be stopped between requests. Steps that must finish once started (the swap of a
+         * safe restore, removing a half-written temp file) run inside [unstoppable].
+         */
+        @Volatile var stopCheck: () -> Unit = {}
+        private val noStop = ThreadLocal<Boolean>()
+
+        /** Runs [stopCheck] unless inside [unstoppable]. */
+        fun checkStop() { if (noStop.get() != true) stopCheck() }
+
+        fun <T> unstoppable(block: () -> T): T {
+            val was = noStop.get() == true
+            noStop.set(true)
+            try { return block() } finally { noStop.set(was) }
+        }
         private val MAGIC = "CFA6LPAA".toByteArray(Charsets.US_ASCII)
         private const val HEADER = 40
 
@@ -61,6 +78,7 @@ class AfcClient(private val conn: ByteConnection) {
     @Volatile var cancelCheck: () -> Unit = {}
 
     private fun send(op: Long, params: ByteArray, payload: ByteArray? = null, payloadLen: Int = payload?.size ?: 0) {
+        if (noStop.get() != true) stopCheck()
         val thisLen = HEADER + params.size
         val bb = ByteBuffer.allocate(thisLen + payloadLen).order(ByteOrder.LITTLE_ENDIAN)
         bb.put(MAGIC).putLong((thisLen + payloadLen).toLong()).putLong(thisLen.toLong()).putLong(packetNum++).putLong(op).put(params)
