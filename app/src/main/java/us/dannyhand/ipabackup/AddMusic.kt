@@ -148,9 +148,17 @@ internal fun MainActivity.isDeviceConnected() =
     usbManager.deviceList.values.any { AppleUsbTransport.isApple(it) && AppleUsbTransport.findMuxInterface(it) != null }
 
 /** Music, Synced Videos and Other Audio work without a device for adding (to try picking and checking files). */
+/**
+ * Adding songs, videos and other audio is hidden: iOS 6 won't play items unless their per-item "integrity"
+ * signature (made by iTunes) is valid, and that can't be made here (tested on the device, Nov 2026).
+ * The code stays for a future route, e.g. handing the files to an on-device importer.
+ */
+internal const val ADDING_MEDIA_ENABLED = false
+
 internal fun MainActivity.startMedia(view: MediaView) {
     if (busy) { log("Busy, please wait for the current operation to finish."); return }
-    if (isDeviceConnected()) withDevice { showMediaMenu(it, view) } else showMediaMenu(null, view)
+    // Without a device the menu only had the Add items, which are hidden for now (see ADDING_MEDIA_ENABLED).
+    if (ADDING_MEDIA_ENABLED && !isDeviceConnected()) showMediaMenu(null, view) else withDevice { showMediaMenu(it, view) }
 }
 
 internal fun MainActivity.launchSongPicker(device: UsbDevice?, kind: SongImport.AddKind = SongImport.AddKind.MUSIC) {

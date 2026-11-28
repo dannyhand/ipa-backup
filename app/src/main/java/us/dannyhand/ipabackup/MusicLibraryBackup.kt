@@ -204,7 +204,7 @@ internal fun MainActivity.showMusicLibraryDialog(device: UsbDevice, found: List<
             text = "Export a small sample (for development)"
             setOnClickListener { exportLibrarySample(device) }
         })
-        if (found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
+        if (ADDING_MEDIA_ENABLED && found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
             this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = "Playback test (for development)"
             setOnClickListener {

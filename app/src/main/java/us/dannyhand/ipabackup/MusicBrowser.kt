@@ -531,7 +531,7 @@ internal fun MainActivity.showMediaMenu(device: UsbDevice?, view: MediaView) {
         items += Item(if (view == MediaView.MUSIC) "Songs" else "Browse ${view.title.lowercase()}") { browseMusic(device, view) }
         if (view == MediaView.MUSIC) items += Item("Playlists") { startPlaylists(device) }
     }
-    for (k in adds) items += Item("Add ${k.plural.lowercase()}…" + if (device == null) " (check files only)" else "") { launchSongPicker(device, k) }
+    if (ADDING_MEDIA_ENABLED) for (k in adds) items += Item("Add ${k.plural.lowercase()}…" + if (device == null) " (check files only)" else "") { launchSongPicker(device, k) }
     MaterialAlertDialogBuilder(this)
         .setTitle(view.title + if (device == null) " (no device connected)" else "")
         .setItems(items.map { it.label }.toTypedArray()) { _, which -> items[which].run() }
