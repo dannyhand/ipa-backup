@@ -239,14 +239,14 @@ internal fun MainActivity.prepareBooks(device: UsbDevice?, uris: List<android.ne
     val list = books.joinToString("\n") { "• " + it.info.title + (it.info.author?.let { a -> " — $a" } ?: "") + (if (it.info.isPdf) " (PDF)" else "") }
     val b = MaterialAlertDialogBuilder(this)
         .setTitle("Add ${books.size} book${if (books.size == 1) "" else "s"}")
-        .setMessage("$list\n\nOver USB: copied into iBooks' library the way iTunes syncs. Close iBooks fully and reopen it to see them." +
-            "\n\nOver Wi-Fi: open the link in Safari on the device and tap \"Open in iBooks\".")
+        .setMessage("$list\n\nOver USB: copied into iBooks' library the way iTunes syncs. Close iBooks fully and reopen it to see them (PDFs are under the PDFs collection: tap Books at the top to switch)." +
+            "\n\nOver Wi-Fi: open the link in Safari on the device and tap \"Open in iBooks\" (for a PDF, tap the middle of the page first to show that button).")
         .setNeutralButton("Over Wi-Fi") { _, _ ->
             shareOverWifi("Books", books.map { nb ->
                 val ext = if (nb.info.isPdf) "pdf" else "epub"
                 FileServer.File(IpaSaver.clean(nb.info.title) + ".$ext", if (nb.info.isPdf) "application/pdf" else "application/epub+zip",
                     nb.bytes, nb.info.title)
-            }, "Tap a book, then \"Open in iBooks\".")
+            }, "Tap a book, then \"Open in iBooks\". For a PDF, tap the middle of the page to show the button.")
         }
         .setNegativeButton("Cancel", null)
     if (device != null) b.setPositiveButton("Over USB") { _, _ -> addBooksOverUsb(device, books) }
@@ -293,7 +293,8 @@ internal fun MainActivity.addBooksOverUsb(device: UsbDevice, books: List<NewBook
         }
         if (added > 0) {
             runCatching { withService(mux, lockdown, NotificationProxy.SERVICE) { NotificationProxy(it).post(NotificationProxy.SYNC_DID_FINISH) } }
-            log("Done: $added added. Close iBooks fully (double-press Home, hold its icon, tap ⊖) and reopen it.")
+            log("Done: $added added. Close iBooks fully (double-press Home, hold its icon, tap ⊖) and reopen it." +
+                if (books.any { it.info.isPdf }) " PDFs are in the PDFs collection (tap Books at the top to switch)." else "")
         } else log("Nothing added.")
     }
 }
