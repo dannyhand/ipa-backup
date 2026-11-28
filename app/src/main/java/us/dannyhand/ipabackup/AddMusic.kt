@@ -477,3 +477,65 @@ private fun MainActivity.runAddSongs(device: UsbDevice, songs: List<StagedSong>,
         } else log("Restart the device before opening Music.")
     }
 }
+
+/**
+ * Development test for why added songs won't play: adds two copies of an existing (iTunes-synced) MP3
+ * that play the same file, one keeping its integrity value and one without it, and checks that the
+ * files of songs added by this app are where the library says.
+ */
+internal fun MainActivity.runPlaybackTest(device: UsbDevice) {
+    log("\nPlayback test: copying an existing song with and without its integrity value…")
+    runOnDevice(device) { mux, lockdown ->
+        var done = false
+        withService(mux, lockdown, AfcClient.SERVICE) { s ->
+            val afc = AfcClient(s)
+            log("Backing up the music library database first…")
+            zipMusicLibrary(afc, lockdown.deviceName, artwork = false, label = " (before playback test)")
+            val dbPath = "$LIB_DIR/MediaLibrary.sqlitedb"
+            val dbFile = copySqlite(afc, dbPath, "playtest") ?: throw IOException("Can't read MediaLibrary.sqlitedb")
+            val flags = android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS or
+                android.database.sqlite.SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING
+            android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, flags).use { sdb ->
+                val db = us.dannyhand.ipabackup.music.AndroidSqlDb(sdb)
+                fun fileCheck(path: String, expected: Long): String {
+                    val e = runCatching { afc.stat("/$path") }.getOrNull() ?: return "MISSING"
+                    return if (e.size == expected) "present, size matches" else "present, size ${e.size} but library says $expected"
+                }
+                // Songs without an integrity value (the ones this app added): are their files where the library says?
+                val ours = db.query("SELECT e.title, b.path, e.location, e.file_size FROM item_extra e JOIN item i USING (item_pid) " +
+                    "JOIN base_location b USING (base_location_id) WHERE e.integrity IS NULL AND i.media_type = 8")
+                log("Songs without an integrity value: ${ours.size}")
+                for (r in ours.take(10)) log("  ${r[0]}: ${r[1]}/${r[2]} → ${fileCheck("${r[1]}/${r[2]}", (r[3] as Number).toLong())}")
+                // An iTunes-synced MP3 whose file is really there.
+                val candidates = db.query("SELECT e.item_pid, e.title, b.path, e.location, e.file_size, length(e.integrity) FROM item_extra e " +
+                    "JOIN item i USING (item_pid) JOIN base_location b USING (base_location_id) " +
+                    "WHERE i.media_type = 8 AND e.integrity IS NOT NULL AND e.location LIKE '%.mp3' ORDER BY e.title LIMIT 40")
+                val src = candidates.firstOrNull { r -> fileCheck("${r[2]}/${r[3]}", (r[4] as Number).toLong()) == "present, size matches" }
+                    ?: throw IOException("Couldn't find a synced MP3 to copy")
+                val srcPid = (src[0] as Number).toLong()
+                log("Copying \"${src[1]}\" (${src[2]}/${src[3]}, integrity ${src[5]} bytes)")
+                sdb.beginTransaction()
+                try {
+                    val w = us.dannyhand.ipabackup.music.LibraryWriter(db)
+                    w.cloneItem(srcPid, "Test A (with integrity) - ${src[1]}", keepIntegrity = true)
+                    w.cloneItem(srcPid, "Test B (no integrity) - ${src[1]}", keepIntegrity = false)
+                    sdb.setTransactionSuccessful()
+                } finally {
+                    sdb.endTransaction()
+                }
+                sdb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
+                val check = sdb.rawQuery("PRAGMA integrity_check", null).use { c -> if (c.moveToFirst()) c.getString(0) else "?" }
+                if (check != "ok") throw IOException("The edited library failed SQLite's integrity check ($check); nothing was changed on the device")
+            }
+            java.io.File(dbFile.path + "-wal").delete(); java.io.File(dbFile.path + "-shm").delete()
+            log("Swapping in the updated library…")
+            AfcSafeRestore.replaceFiles(afc, listOf(dbPath to { dbFile.inputStream() }), retire = listOf("$dbPath-wal", "$dbPath-shm"))
+            dbFile.parentFile?.deleteRecursively()
+            done = true
+        }
+        if (!done) return@runOnDevice
+        runCatching { withService(mux, lockdown, us.dannyhand.ipabackup.diag.DiagnosticsRelay.SERVICE) { us.dannyhand.ipabackup.diag.DiagnosticsRelay(it).restart() } }
+            .onSuccess { log("Restarting. Then in Music › Songs, under T, play \"Test A\" and \"Test B\" and note which ones play.") }
+            .onFailure { log("Couldn't restart (${it.message}); restart the device, then play \"Test A\" and \"Test B\" under T in Songs.") }
+    }
+}

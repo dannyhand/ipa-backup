@@ -97,6 +97,23 @@ class LibraryWriterTest {
 
     private fun hex(b: ByteArray) = b.joinToString("") { "%02X".format(it) }
 
+    @Test fun clonesASongWithAndWithoutIntegrity() {
+        val c = emptyLibrary()
+        val w = LibraryWriter(JdbcSqlDb(c), Random(5))
+        val src = w.addSong(song("Original", "Band", "Record"))
+        c.createStatement().use { it.execute("UPDATE item_extra SET integrity = X'0400AA' WHERE item_pid = $src") }
+        val a = w.cloneItem(src, "Test A", keepIntegrity = true)
+        val b = w.cloneItem(src, "Test B", keepIntegrity = false)
+        assertEquals(listOf<Any?>("Test A", "ABCD.mp3"), c.q("SELECT title, location FROM item_extra WHERE item_pid = $a")[0])
+        assertEquals(3, (c.q("SELECT length(integrity) FROM item_extra WHERE item_pid = $a")[0][0] as Number).toInt())
+        assertEquals(null, c.q("SELECT integrity FROM item_extra WHERE item_pid = $b")[0][0])
+        assertEquals(c.q("SELECT album_pid, base_location_id FROM item WHERE item_pid = $src"), c.q("SELECT album_pid, base_location_id FROM item WHERE item_pid = $b"))
+        val packed = c.q("SELECT item_pid_data FROM container_items WHERE container_pid = 777")[0][0] as ByteArray
+        val ids = ByteBuffer.wrap(packed).order(ByteOrder.LITTLE_ENDIAN).let { bb -> List(packed.size / 8) { bb.long } }
+        assertTrue(ids.containsAll(listOf(a, b)))
+        assertEquals("ok", c.q("PRAGMA integrity_check")[0][0])
+    }
+
     /** On a copy of a real library, when one is available locally. */
     @Test fun realLibrary() {
         val src = File("/home/claude/libsample/lib.db")

@@ -204,6 +204,19 @@ internal fun MainActivity.showMusicLibraryDialog(device: UsbDevice, found: List<
             text = "Export a small sample (for development)"
             setOnClickListener { exportLibrarySample(device) }
         })
+        if (found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
+            this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            text = "Playback test (for development)"
+            setOnClickListener {
+                MaterialAlertDialogBuilder(this@showMusicLibraryDialog)
+                    .setTitle("Run the playback test?")
+                    .setMessage("Adds two test copies of one of your synced songs (one with its integrity value, one without), " +
+                        "then restarts the device. Close Music first. The library is backed up first; restore that backup to remove them.")
+                    .setPositiveButton("Run") { _, _ -> runPlaybackTest(device) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
     }
     MaterialAlertDialogBuilder(this)
         .setTitle("Music library")

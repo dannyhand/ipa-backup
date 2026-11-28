@@ -214,6 +214,35 @@ class LibraryWriter(private val db: SqlDb, private val rnd: Random = Random.Defa
         return pid
     }
 
+    /**
+     * Copies an existing song's rows as a new song titled [title] that plays the same file. With
+     * [keepIntegrity] false its integrity value is left empty, as for songs added here: comparing
+     * the two copies shows whether iOS checks that value before playing.
+     */
+    fun cloneItem(srcPid: Long, title: String, keepIntegrity: Boolean, now: Long = appleNow()): Long {
+        val pid = newPid("item", "item_pid")
+        val t = order(title)
+        fun copy(table: String, set: Map<String, Any?>) {
+            if (table !in db.tables()) return
+            if (long("SELECT 1 FROM $table WHERE item_pid = $srcPid") == null) return
+            val cols = db.columns(table).filter { it != "item_pid" && it !in set }
+            val names = (listOf("item_pid") + set.keys + cols).joinToString()
+            val values = (listOf(pid.toString()) + set.values.map { lit(it) } + cols).joinToString()
+            db.exec("INSERT INTO $table ($names) SELECT $values FROM $table WHERE item_pid = $srcPid")
+        }
+        copy("item", mapOf("title_order" to t.order, "title_order_section" to t.section))
+        copy("item_extra", buildMap {
+            put("title", title); put("sort_title", title); put("date_created", now); put("date_modified", now)
+            if (!keepIntegrity) put("integrity", null)
+        })
+        copy("item_stats", emptyMap())
+        copy("item_search", mapOf("search_title" to t.order))
+        copy("purgeable_list", emptyMap())
+        addRevision(pid, 0)
+        appendToMaster(pid)
+        return pid
+    }
+
     /** Appends the song to the master library playlist's packed item list. */
     private fun appendToMaster(pid: Long) {
         val master = long("SELECT primary_container_pid FROM db_info LIMIT 1") ?: return
