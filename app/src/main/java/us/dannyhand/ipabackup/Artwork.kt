@@ -151,6 +151,7 @@ internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long) {
     val actions = listOf(
         "Back up artwork only (${humanSize(artSize)})" to { runArtworkBackup(device) },
         "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
+        "Compress covers over ${ARTWORK_MAX_BYTES / 1024} KB" to { confirmArtworkCompress(device, limit = null) },
         "Compress test: shrink the 5 largest covers" to { confirmArtworkCompress(device, limit = 5) },
     )
     MaterialAlertDialogBuilder(this)
@@ -327,12 +328,16 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             var before = 0L
             var after = 0L
             val replacements = ArrayList<Pair<String, ByteArray>>()
+            // The same cover is often stored once per album or song (identical files under different names):
+            // compress each distinct image once.
+            val done = HashMap<String, ByteArray>()
             for ((i, item) in todo.withIndex()) {
                 val (path, size) = item
                 val name = path.substringAfterLast('/')
                 val orig = java.io.ByteArrayOutputStream().also { afc.copyFile(path, it) }.toByteArray()
                 if (orig.size < 2 || orig[0] != 0xFF.toByte() || orig[1] != 0xD8.toByte()) { log("  skipped $name: not a JPEG"); continue }
-                val small = shrinkJpeg(orig, ARTWORK_MAX_BYTES)
+                val key = java.security.MessageDigest.getInstance("MD5").digest(orig).joinToString("") { "%02x".format(it) }
+                val small = done[key] ?: shrinkJpeg(orig, ARTWORK_MAX_BYTES)?.also { done[key] = it }
                 if (small == null) { log("  skipped $name: couldn't decode it"); continue }
                 if (limit != null) {
                     runCatching { saveBytes("${i + 1} before - $name", testFolder, orig) }

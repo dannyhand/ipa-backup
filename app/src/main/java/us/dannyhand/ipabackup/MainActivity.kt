@@ -227,6 +227,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     onSaveLog = this::saveLog,
                     onClearLog = { ui.log.clear() },
                     onStop = this::confirmStop,
+                    onAbout = this::showAbout,
                 )
             }
         }

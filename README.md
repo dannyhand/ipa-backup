@@ -59,6 +59,8 @@ iTunes and iBooks are trademarks of Apple Inc.
 - **Music library backup:** zips the music library database (iTunesDB/iTunesCDB, iTunes Library.itlp or
   MediaLibrary.sqlitedb, whichever the iOS version uses) and optionally the artwork. Restore copies the
   files under temporary names first, keeps the current ones as .backup, then swaps them in
+- **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
+  to free space on the device (identical covers are compressed once)
 - **Root certificates:** fixes Safari's "certificate for this server is invalid" on old iOS by installing a
   profile of current root certificates (Let's Encrypt, Google, DigiCert, Sectigo and others), over USB or
   from Safari over Wi-Fi. Also warns if the device's date is wrong, which causes the same error.
@@ -66,6 +68,7 @@ iTunes and iBooks are trademarks of Apple Inc.
   **Browse files** shows the whole filesystem and saves any file or folder.
 - **Non-jailbroken devices:** Browse files shows the media folder (`/var/mobile/Media`)
 - **Upload files** from the phone into the folder you're browsing. Existing files are never overwritten.
+  Rename, copy, move and delete files and folders too (hold one to select)
   Music and photos copied this way don't show up in the iPod's Music or Photos apps.
 - **Music:** browse the iPod's music library by artist, title and album, search it, and copy songs as
   `Artist - Title.mp3` to `Download/IPA Backup/Music/`. Song info from the iPod's library (title, artist,
@@ -140,6 +143,52 @@ documentation and source. No code was copied.
 | Files | Media folder without a jailbreak; whole filesystem with AFC2 |
 
 Tested on an iPod Touch 4th gen, iOS 6.1.6. The source has notes at each layer on what was learned along the way.
+
+## What's been tested
+
+On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS versions are untested.
+
+✅ works · ⚠️ works with a limitation · ❌ doesn't work · — not tested yet
+
+| Feature | Status | Notes |
+|---|---|---|
+| Back up apps (.ipa) | ✅ | All 52 apps; reruns skip saved ones |
+| App data backup | ✅ | |
+| Restore: install .ipa, with or without data | ✅ | |
+| Restore: app data only | ✅ | |
+| Uninstall | ✅ | |
+| Auto-backup on plug-in | ✅ | |
+| Music: browse and save songs | ✅ | |
+| Playlists (.m3u) | ✅ | |
+| Photos & videos | ✅ | |
+| Voice Memos | ✅ | |
+| Books: save | ✅ | EPUB and PDF, including books added in iBooks itself |
+| Books: add over USB | ✅ | EPUB and PDF. PDFs are in iBooks' PDFs collection |
+| Books: add over Wi-Fi | ✅ | For a PDF, tap the page to show "Open in iBooks" |
+| Podcasts | ✅ | |
+| Synced videos, audiobooks, iTunes U, ringtones | — | None on the test device |
+| Adding songs, videos or other audio | ❌ | iOS 5+ won't play items without the per-song signature iTunes writes, which can't be made outside iTunes. Hidden in the app |
+| Contacts, Notes, Bookmarks, Calendars | ✅ | |
+| Messages | ✅ | |
+| Safari and call history | ✅ | |
+| Cydia packages | ✅ | |
+| Device info | ⚠️ | Battery cycle count and capacity aren't reported by iOS 6, so health shows as unknown |
+| Power: restart, shut down, sleep | ✅ | |
+| Home screen: save and restore layout | ✅ | |
+| Home screen: save wallpapers | ✅ | WinterBoard theme wallpapers untested (no active theme) |
+| System log | ✅ | |
+| Crash reports | ✅ | |
+| Full backup | — | |
+| Files: browse and save (AFC2, whole filesystem) | ✅ | |
+| Files: upload, rename, copy, move, delete | ✅ | |
+| Music library: back up and restore | ✅ | With and without artwork |
+| Artwork: back up only | ✅ | |
+| Artwork: restore only | — | |
+| Artwork: compress covers to 75 KB | ✅ | Tested on 5 covers; they still show in the album list and Now Playing |
+| Clean up | ✅ | |
+| Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
+| Certificates over Wi-Fi | — | |
+| Save activity log | ✅ | |
 
 ## Building
 

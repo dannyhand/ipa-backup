@@ -43,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +96,7 @@ fun MainScreen(
     onClearLog: () -> Unit,
     onSaveLog: () -> Unit = {},
     onStop: () -> Unit,
+    onAbout: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -107,6 +109,11 @@ fun MainScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                },
+                actions = {
+                    androidx.compose.material3.IconButton(onClick = onAbout) {
+                        Icon(androidx.compose.material.icons.Icons.Outlined.Info, contentDescription = "About")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
