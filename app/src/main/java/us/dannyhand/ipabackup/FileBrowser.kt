@@ -648,7 +648,17 @@ internal fun MainActivity.fileOp(op: () -> Unit): Boolean = try {
 }
 
 /** Names AFC (and iOS) can't take: empty, ".", "..", or containing a slash or NUL. */
-internal fun badFileName(name: String) = name.isBlank() || name == "." || name == ".." || '/' in name || '\u0000' in name
+internal fun badFileName(name: String) = fileNameProblem(name) != null
+
+/** Why [name] can't be used as a file name on the device, or null if it's fine. HFS+ allows 255 UTF-16 units. */
+internal fun fileNameProblem(name: String): String? = when {
+    name.isBlank() -> "Enter a name"
+    name == "." || name == ".." -> "That name is reserved"
+    '/' in name -> "Names can't contain /"
+    name.any { it.code < 0x20 || it.code == 0x7F } -> "Names can't contain tabs, line breaks or other control characters"
+    name.length > 255 -> "Too long: ${name.length} characters (the limit is 255)"
+    else -> null
+}
 
 internal fun MainActivity.askRename(item: BrowserItem, dir: String, onName: (String) -> Unit) {
     val old = item.path.substringAfterLast('/')
@@ -672,7 +682,7 @@ internal fun MainActivity.askRename(item: BrowserItem, dir: String, onName: (Str
             val name = input.text.toString().trim()
             when {
                 name == old -> d.dismiss()
-                badFileName(name) -> input.error = "Names can't be empty or contain /"
+                fileNameProblem(name) != null -> input.error = fileNameProblem(name)
                 else -> { d.dismiss(); onName(name) }
             }
         }
