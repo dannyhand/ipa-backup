@@ -349,12 +349,31 @@ internal fun MainActivity.runMusicLibraryRestore(device: UsbDevice, uri: android
             val r = contentResolver.openInputStream(uri)!!.use {
                 AfcSafeRestore.restore(afc, it, allowedTop = setOf("iTunes_Control"), retire = stale)
             }
-            log("Restored ${r.files} files ✓ (${r.replaced} replaced; the previous versions are kept on the device as .backup files)")
+            // The swap keeps each replaced file as .backup. For artwork that's thousands of files (hundreds of MB) the
+            // phone already has in the "before restore" zip, so they're removed; the database's .backup copies stay.
+            val artCopies = artworkBackupCopies(afc)
+            var removed = 0
+            for (p in artCopies) if (runCatching { afc.remove(p) }.isSuccess) removed++
+            log("Restored ${r.files} files ✓ (${r.replaced} replaced; the previous database files are kept on the device as .backup files" +
+                (if (removed > 0) ", and $removed old artwork copies were removed: they're in the \"before restore\" backup on this phone" else "") + ")")
         }
         if (restart) {
             runCatching { withService(mux, lockdown, DiagnosticsRelay.SERVICE) { DiagnosticsRelay(it).restart() } }
                 .onSuccess { log("Restarting the device so the Music app reloads the library.") }
                 .onFailure { log("Couldn't restart (${it.message}); restart the device yourself before opening Music.") }
         } else log("Restart the device before opening the Music app.")
+    }
+}
+
+/** Every "*.backup" file in the artwork folders (left by a restore's swap). Only reads folder listings. */
+internal fun artworkBackupCopies(afc: AfcClient): List<String> = ART_DIRS.flatMap { root ->
+    val top = runCatching { afc.readDir(root) }.getOrDefault(emptyList())
+    top.flatMap { name ->
+        val p = "$root/$name"
+        when {
+            name.endsWith(AfcSafeRestore.BACKUP_SUFFIX) -> listOf(p)
+            name.endsWith(AfcSafeRestore.NEW_SUFFIX) -> emptyList()
+            else -> runCatching { afc.readDir(p) }.getOrDefault(emptyList()).filter { it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) }.map { "$p/$it" }
+        }
     }
 }

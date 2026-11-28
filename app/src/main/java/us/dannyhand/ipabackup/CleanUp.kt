@@ -160,7 +160,8 @@ internal fun MainActivity.startCleanup() {
         var staged = emptyList<Leftover>()
         var orphanBooks = emptyList<Leftover>()
         var partial = emptyList<Leftover>()
-        runOnDevice(device, after = { runOnUiThread { showCleanup(device, archives, staged + orphanBooks, partial) } }) { mux, lockdown ->
+        var oldCopies = emptyList<Leftover>()
+        runOnDevice(device, after = { runOnUiThread { showCleanup(device, archives, staged + orphanBooks, partial, oldCopies) } }) { mux, lockdown ->
             withService(mux, lockdown, AfcClient.SERVICE) { s ->
                 val afc = AfcClient(s)
                 fun scan(dir: String, filter: (String) -> Boolean) =
@@ -184,6 +185,11 @@ internal fun MainActivity.startCleanup() {
                 orphanBooks = orphanBooks + listOf(LIB_DIR, "$LIB_DIR/iTunes Library.itlp", "$ART_DIR").flatMap { dir ->
                     scan(dir) { it.endsWith(AfcSafeRestore.NEW_SUFFIX) }.map { Leftover("..$dir/" + it.name, it.size) }
                 }
+                // Previous versions kept as .backup by music library restores and song adds (database and artwork).
+                oldCopies = (listOf(LIB_DIR, "$LIB_DIR/iTunes Library.itlp").flatMap { dir ->
+                    runCatching { afc.readDir(dir) }.getOrDefault(emptyList()).filter { it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) }.map { "$dir/$it" }
+                } + artworkBackupCopies(afc)).also { if (it.size > 200) log("Measuring ${it.size} old music library copies…") }
+                    .map { p -> Leftover(p, runCatching { afc.stat(p).size }.getOrDefault(0L)) }
             }
             // An upload cut off mid-copy. It may have been written through AFC2 (whole filesystem).
             prefs.getString(PREF_PARTIAL_UPLOAD, null)?.let { saved ->
@@ -202,7 +208,8 @@ internal fun MainActivity.tempFiles(): List<java.io.File> = cacheDir.listFiles()
 
 internal fun MainActivity.dirSize(f: java.io.File): Long = if (f.isDirectory) f.listFiles()?.sumOf { dirSize(it) } ?: 0L else f.length()
 
-internal fun MainActivity.showCleanup(device: UsbDevice?, archives: List<Leftover>, staged: List<Leftover>, partial: List<Leftover>) {
+internal fun MainActivity.showCleanup(device: UsbDevice?, archives: List<Leftover>, staged: List<Leftover>, partial: List<Leftover>,
+                                     oldCopies: List<Leftover> = emptyList()) {
     val saver = IpaSaver(this)
     val pending = saver.listPending()
     val temp = tempFiles()
@@ -220,6 +227,10 @@ internal fun MainActivity.showCleanup(device: UsbDevice?, archives: List<Leftove
         staged.joinToString("\n") { "• " + if (it.name.startsWith("../")) (if (it.name.startsWith("../Books/")) "Books/" + it.name.substringAfterLast('/') + " (not in iBooks' list)" else it.name.removePrefix("../")) else it.name })
     if (partial.isNotEmpty()) groups["partial"] = group("Partly uploaded file on the device", 1, partial[0].size, "• " + partial[0].name.substringAfter(':') +
         if (partial[0].name.startsWith("afc:")) "  (in the Media folder)" else "")
+    if (oldCopies.isNotEmpty()) groups["old"] = group("Old music library copies on the device (.backup)", oldCopies.size, oldCopies.sumOf { it.size },
+        "Kept by earlier music library restores. Your backups on this phone have them too.\n" +
+            oldCopies.filter { !it.name.contains("/Artwork/") }.joinToString("\n") { "• " + it.name.substringAfterLast('/') } +
+            oldCopies.count { it.name.contains("/Artwork/") }.let { n -> if (n > 0) "\n• $n artwork files" else "" })
     if (pending.isNotEmpty()) groups["pending"] = group("Unfinished saves on this phone", pending.size, pending.sumOf { it.size },
         pending.joinToString("\n") { "• " + it.name })
     if (tempSize > 0) groups["temp"] = group("Temporary files on this phone", temp.size, tempSize,
@@ -262,13 +273,14 @@ internal fun MainActivity.showCleanup(device: UsbDevice?, archives: List<Leftove
             fun on(key: String) = groups[key]?.box?.isChecked == true
             runCleanup(device, if (on("archives")) archives else emptyList(), if (on("staged")) staged else emptyList(),
                 if (on("partial")) partial else emptyList(),
-                if (on("pending")) pending else emptyList(), on("temp"))
+                if (on("pending")) pending else emptyList(), on("temp"), if (on("old")) oldCopies else emptyList())
         }
         .setNegativeButton("Cancel", null)
         .show()
 }
 
-internal fun MainActivity.runCleanup(device: UsbDevice?, archives: List<Leftover>, staged: List<Leftover>, partial: List<Leftover>, pending: List<IpaSaver.Saved>, temp: Boolean) {
+internal fun MainActivity.runCleanup(device: UsbDevice?, archives: List<Leftover>, staged: List<Leftover>, partial: List<Leftover>, pending: List<IpaSaver.Saved>, temp: Boolean,
+                                    oldCopies: List<Leftover> = emptyList()) {
     // Phone side first: quick and needs no connection.
     if (pending.isNotEmpty()) {
         val saver = IpaSaver(this)
@@ -279,7 +291,7 @@ internal fun MainActivity.runCleanup(device: UsbDevice?, archives: List<Leftover
         val freed = tempFiles().sumOf { f -> dirSize(f).also { f.deleteRecursively() } }
         log("Deleted temporary files (${humanSize(freed)}).")
     }
-    if (device == null || (archives.isEmpty() && staged.isEmpty() && partial.isEmpty())) return
+    if (device == null || (archives.isEmpty() && staged.isEmpty() && partial.isEmpty() && oldCopies.isEmpty())) return
     log("\nCleaning up the device…")
     runOnDevice(device) { mux, lockdown ->
         for (p in partial) {
@@ -311,6 +323,10 @@ internal fun MainActivity.runCleanup(device: UsbDevice?, archives: List<Leftover
                     if (runCatching { afc.removeTree(if (st.name.startsWith("../")) st.name.removePrefix("..") else "/PublicStaging/${st.name}") }.isSuccess) n++ else log("  couldn't delete ${st.name}")
                 }
                 log("Deleted $n unfinished install${if (n == 1) "" else "s"} (${humanSize(staged.sumOf { it.size })}) ✓")
+            }
+            if (oldCopies.isNotEmpty()) {
+                val n = oldCopies.count { runCatching { afc.remove(it.name) }.isSuccess }
+                log("Deleted $n old music library cop${if (n == 1) "y" else "ies"} (${humanSize(oldCopies.sumOf { it.size })}) ✓")
             }
         }
     }
