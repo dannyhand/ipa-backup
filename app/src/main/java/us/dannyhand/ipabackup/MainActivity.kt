@@ -693,8 +693,12 @@ class MainActivity : androidx.activity.ComponentActivity() {
     internal val pickLibZip = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val device = pendingLibDevice ?: return@registerForActivityResult
         pendingLibDevice = null
-        if (uri != null) confirmMusicLibraryRestore(device, uri)
+        val artOnly = pendingArtworkOnly
+        pendingArtworkOnly = false
+        if (uri != null) { if (artOnly) confirmArtworkRestore(device, uri) else confirmMusicLibraryRestore(device, uri) }
     }
+    /** The zip picked next is for Restore artwork only. */
+    internal var pendingArtworkOnly = false
 
     // ---------------------------------------------------------------- clean up  (functions in CleanUp.kt)
     /** A leftover on the device: name and size. */

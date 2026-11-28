@@ -25,6 +25,7 @@ object AfcSafeRestore {
         allowedTop: Set<String>,
         retire: List<String> = emptyList(),
         onFile: (String) -> Unit = {},
+        include: (String) -> Boolean = { true },
     ): Result {
         val targets = ArrayList<String>()
         val made = HashSet<String>()
@@ -40,6 +41,7 @@ object AfcSafeRestore {
                     if (e.isDirectory) continue
                     val parts = e.name.replace('\\', '/').split('/').filter { it.isNotEmpty() }
                     if (parts.isEmpty() || parts.any { it == ".." || it == "." } || parts[0] !in allowedTop) continue
+                    if (!include(parts.joinToString("/"))) continue
                     val target = "/" + parts.joinToString("/")
                     ensureDir(target.substringBeforeLast('/'))
                     targets += target // before writing, so a half-written temp file is cleaned up too

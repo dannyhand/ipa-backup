@@ -1,0 +1,340 @@
+package us.dannyhand.ipabackup
+import android.app.Activity
+import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.checkbox.MaterialCheckBox
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Typeface
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbManager
+import android.os.Build
+import android.os.Bundle
+import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.BaseAdapter
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import us.dannyhand.ipabackup.afc.AfcClient
+import us.dannyhand.ipabackup.afc.AfcException
+import us.dannyhand.ipabackup.certs.McInstall
+import us.dannyhand.ipabackup.device.DeviceReport
+import us.dannyhand.ipabackup.device.HomeScreen
+import us.dannyhand.ipabackup.diag.DiagnosticsRelay
+import us.dannyhand.ipabackup.jailbreak.Dpkg
+import us.dannyhand.ipabackup.util.CpBitmap
+import us.dannyhand.ipabackup.util.CgbiPng
+import us.dannyhand.ipabackup.certs.FileServer
+import us.dannyhand.ipabackup.media.BookImport
+import us.dannyhand.ipabackup.springboard.NotificationProxy
+import us.dannyhand.ipabackup.afc.unzipInto
+import us.dannyhand.ipabackup.afc.AfcSafeRestore
+import us.dannyhand.ipabackup.certs.RootProfile
+import us.dannyhand.ipabackup.afc.AfcZipper
+import us.dannyhand.ipabackup.afc.CancelledException
+import us.dannyhand.ipabackup.afc.TreeSize
+import us.dannyhand.ipabackup.afc.measureTree
+import us.dannyhand.ipabackup.housearrest.HouseArrest
+import us.dannyhand.ipabackup.instproxy.InstallationProxy
+import us.dannyhand.ipabackup.lockdown.LockdownClient
+import us.dannyhand.ipabackup.lockdown.LockdownException
+import us.dannyhand.ipabackup.mux.MuxStream
+import us.dannyhand.ipabackup.mux.UsbMux
+import us.dannyhand.ipabackup.pairing.PairRecord
+import us.dannyhand.ipabackup.pairing.PairRecordStore
+import us.dannyhand.ipabackup.springboard.SpringBoardServices
+import us.dannyhand.ipabackup.music.AndroidSqlDb
+import us.dannyhand.ipabackup.music.ITunesDb
+import us.dannyhand.ipabackup.music.ItlpLibrary
+import us.dannyhand.ipabackup.music.MusicLibrary
+import us.dannyhand.ipabackup.music.LibrarySample
+import us.dannyhand.ipabackup.music.Playlist
+import us.dannyhand.ipabackup.music.Playlists
+import us.dannyhand.ipabackup.util.AudioTagger
+import us.dannyhand.ipabackup.util.ExifThumb
+import us.dannyhand.ipabackup.util.IpaInfo
+import us.dannyhand.ipabackup.afc.unzipInto
+import us.dannyhand.ipabackup.photos.CameraRoll
+import us.dannyhand.ipabackup.media.BooksLibrary
+import us.dannyhand.ipabackup.media.VoiceMemos
+import us.dannyhand.ipabackup.personal.AddressBook
+import us.dannyhand.ipabackup.personal.CalendarDb
+import us.dannyhand.ipabackup.personal.ContactNames
+import us.dannyhand.ipabackup.personal.Ics
+import us.dannyhand.ipabackup.personal.MessagesDb
+import us.dannyhand.ipabackup.personal.MessagesHtml
+import us.dannyhand.ipabackup.personal.BookmarksHtml
+import us.dannyhand.ipabackup.personal.NotesDb
+import us.dannyhand.ipabackup.personal.NotesExport
+import us.dannyhand.ipabackup.personal.SafariBookmarks
+import us.dannyhand.ipabackup.personal.VCard
+import us.dannyhand.ipabackup.personal.SafariHistory
+import us.dannyhand.ipabackup.personal.CallHistory
+import us.dannyhand.ipabackup.personal.CallHistoryHtml
+import us.dannyhand.ipabackup.plist.Plist
+import us.dannyhand.ipabackup.usb.AppleUsbTransport
+import us.dannyhand.ipabackup.ui.Feature
+import us.dannyhand.ipabackup.ui.IpaBackupTheme
+import us.dannyhand.ipabackup.ui.MainScreen
+import us.dannyhand.ipabackup.ui.UiState
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Dashboard
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.Contacts
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.InstallMobile
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Podcasts
+import java.io.IOException
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import us.dannyhand.ipabackup.MainActivity.DeviceSession
+import us.dannyhand.ipabackup.MainActivity.StopMode
+import us.dannyhand.ipabackup.MainActivity.StopNowException
+import us.dannyhand.ipabackup.MainActivity.BrowserItem
+import us.dannyhand.ipabackup.MainActivity.BrowserCmd
+import us.dannyhand.ipabackup.MainActivity.BrowserEntry
+import us.dannyhand.ipabackup.MainActivity.MusicCmd
+import us.dannyhand.ipabackup.MainActivity.PhotoCmd
+import us.dannyhand.ipabackup.MainActivity.SquareFrame
+import us.dannyhand.ipabackup.MainActivity.Pick
+import us.dannyhand.ipabackup.MainActivity.PickCmd
+import us.dannyhand.ipabackup.MainActivity.RestoreItem
+import us.dannyhand.ipabackup.MainActivity.NewBook
+import us.dannyhand.ipabackup.MainActivity.Leftover
+
+// Album artwork on iOS 6: back up or restore just the artwork, and shrink oversized covers.
+//
+// Layout (iTunes_Control/iTunes/Artwork): 256 two-character folders, each file "<id>_<format>.<ext>":
+//   _268500717.jpg  the original cover as synced (mostly 500–600 px, up to ~500 KB)
+//   _24510838.jpg   a 176×176 thumbnail (~6–23 KB)
+//   _286261520.blob pre-rendered pixels (~30 KB, not a JPEG)
+// MediaLibrary.sqlitedb's artwork_info records each file's byte length. The file names are a hash that
+// can't be mapped back to those rows, so compressing can't update the lengths; whether iOS minds is
+// what the compress test checks.
+
+/** Covers over this many bytes are recompressed (75 KB). */
+internal const val ARTWORK_MAX_BYTES = 75 * 1024
+internal const val ARTWORK_ORIGINAL_SUFFIX = "_268500717.jpg"
+
+internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long) {
+    val actions = listOf(
+        "Back up artwork only (${humanSize(artSize)})" to { runArtworkBackup(device) },
+        "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
+        "Compress test: shrink the 5 largest covers" to { confirmArtworkCompress(device, limit = 5) },
+    )
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Artwork")
+        .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+        .setNegativeButton("Back", null)
+        .show()
+}
+
+/** Zips both artwork folders (no library database) to the phone. Returns where it was saved. */
+internal fun MainActivity.zipArtwork(afc: AfcClient, owner: String, label: String): String {
+    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
+    val t = IpaSaver(this).create(IpaSaver.clean("Artwork$label ($owner) $stamp") + ".zip", MUSICLIB_SUBFOLDER)
+    try {
+        val zos = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(t.stream, 1 shl 16))
+        // Cover images are already JPEG-compressed, so heavy deflating would only cost time.
+        zos.setLevel(java.util.zip.Deflater.BEST_SPEED)
+        val z = AfcZipper(afc, zos)
+        z.addStoredBytes(("Album artwork backup made by IPA Backup on $stamp from $owner (no library database).\n" +
+            "Restore it with Tools › Music library › Artwork… › Restore artwork only.\n").toByteArray(), "README.txt")
+        z.exclude = { it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) || it.endsWith(AfcSafeRestore.NEW_SUFFIX) }
+        for (dir in ART_DIRS) if (runCatching { afc.stat(dir) }.isSuccess) z.addTree(dir, dir.trimStart('/') + "/")
+        zos.finish()
+        zos.flush()
+        t.commit()
+        log("Saved ${t.location} (${z.files} files, ${humanSize(z.bytes)}) ✓")
+        return t.location
+    } catch (e: Exception) {
+        t.discard()
+        throw e
+    }
+}
+
+internal fun MainActivity.runArtworkBackup(device: UsbDevice) {
+    log("\nBacking up the artwork…")
+    runOnDevice(device) { mux, lockdown ->
+        withService(mux, lockdown, AfcClient.SERVICE) { s -> zipArtwork(AfcClient(s), lockdown.deviceName, "") }
+    }
+}
+
+internal fun MainActivity.confirmArtworkRestore(device: UsbDevice, uri: android.net.Uri) {
+    val names = runCatching {
+        contentResolver.openInputStream(uri)!!.use { java.util.zip.ZipInputStream(it).use { z ->
+            generateSequence { z.nextEntry }.filter { !it.isDirectory }.map { it.name }.toList()
+        } }
+    }.getOrDefault(emptyList())
+    val art = names.filter(::isArtworkEntry).filter { !it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) }
+    if (art.isEmpty()) { log("That zip has no artwork in it (pick an Artwork backup, or a Music Library backup made with artwork)."); return }
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Restore artwork?")
+        .setMessage("Puts back ${art.size} artwork files from this backup. The library database isn't changed." +
+            (if (names.any { isLibraryDbEntry(it) }) "\n\n(This is a full library backup; only its artwork is used.)" else "") +
+            "\n\nThe current artwork is backed up to this phone first. Close the Music app first; the device restarts afterwards.")
+        .setPositiveButton("Restore") { _, _ -> runArtworkRestore(device, uri) }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
+private fun isLibraryDbEntry(name: String) = name.startsWith(LIB_DIR.trimStart('/') + "/") && !isArtworkEntry(name)
+
+internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.Uri) {
+    log("\nRestoring artwork…")
+    runOnDevice(device) { mux, lockdown ->
+        var ok = false
+        withService(mux, lockdown, AfcClient.SERVICE) { s ->
+            val afc = AfcClient(s)
+            log("Backing up the current artwork first…")
+            zipArtwork(afc, lockdown.deviceName, " (before artwork restore)")
+            log("Copying the artwork to the device under temporary names…")
+            val r = contentResolver.openInputStream(uri)!!.use {
+                AfcSafeRestore.restore(afc, it, allowedTop = setOf("iTunes_Control"),
+                    include = { n -> isArtworkEntry(n) && !n.endsWith(AfcSafeRestore.BACKUP_SUFFIX) })
+            }
+            val old = artworkBackupCopies(afc)
+            old.forEach { runCatching { afc.remove(it) } }
+            log("Restored ${r.files} artwork files ✓ (${r.replaced} replaced; the previous ones are in the \"before artwork restore\" backup on this phone)")
+            ok = true
+        }
+        if (ok) restartForMusic(mux, lockdown)
+    }
+}
+
+internal fun MainActivity.restartForMusic(mux: UsbMux, lockdown: DeviceSession) {
+    runCatching { withService(mux, lockdown, DiagnosticsRelay.SERVICE) { DiagnosticsRelay(it).restart() } }
+        .onSuccess { log("Restarting the device so the Music app reloads.") }
+        .onFailure { log("Couldn't restart (${it.message}); restart the device yourself before opening Music.") }
+}
+
+// ---------------------------------------------------------------- compress
+
+internal fun MainActivity.confirmArtworkCompress(device: UsbDevice, limit: Int?) {
+    val test = limit != null
+    MaterialAlertDialogBuilder(this)
+        .setTitle(if (test) "Compress test" else "Compress artwork")
+        .setMessage((if (test) "Shrinks only the $limit largest album covers to ${ARTWORK_MAX_BYTES / 1024} KB or less, to check the Music app still shows them. " +
+                "A copy of each cover (before and after) is saved to this phone so you can tell which albums they are."
+            else "Shrinks every album cover over ${ARTWORK_MAX_BYTES / 1024} KB to ${ARTWORK_MAX_BYTES / 1024} KB or less. Smaller ones and the thumbnails are left alone.") +
+            "\n\nBack up the artwork first? (Recommended: it's the only way to get the original covers back.)\n\nClose the Music app first; the device restarts afterwards.")
+        .setPositiveButton("Back up, then compress") { _, _ -> runArtworkCompress(device, limit, backupFirst = true) }
+        .setNeutralButton("Compress without backup") { _, _ -> runArtworkCompress(device, limit, backupFirst = false) }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
+/**
+ * Recompresses [bytes] (a JPEG) to at most [max] bytes: same size in pixels at falling JPEG quality,
+ * and only if quality 40 isn't enough, scaled down in 15% steps. Null if it can't be decoded.
+ */
+internal fun shrinkJpeg(bytes: ByteArray, max: Int): ByteArray? {
+    var bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    try {
+        while (true) {
+            for (q in intArrayOf(90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40)) {
+                val out = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
+                if (out.size() <= max) return out.toByteArray()
+            }
+            if (bmp.width < 64) return null
+            val smaller = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * 0.85).toInt(), (bmp.height * 0.85).toInt(), true)
+            bmp.recycle()
+            bmp = smaller
+        }
+    } finally {
+        bmp.recycle()
+    }
+}
+
+internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, backupFirst: Boolean) {
+    log("\n" + (if (limit != null) "Compress test: the $limit largest covers…" else "Compressing album covers over ${ARTWORK_MAX_BYTES / 1024} KB…"))
+    runOnDevice(device) { mux, lockdown ->
+        var changed = 0
+        withService(mux, lockdown, AfcClient.SERVICE) { s ->
+            val afc = AfcClient(s)
+            if (backupFirst) { log("Backing up the artwork first…"); zipArtwork(afc, lockdown.deviceName, " (before compress)") }
+            log("Finding large covers…")
+            val big = ArrayList<Pair<String, Long>>()
+            var seen = 0
+            for (sub in runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList())) {
+                val dir = "$LIB_ART_DIR/$sub"
+                for (n in runCatching { afc.readDir(dir) }.getOrDefault(emptyList())) {
+                    if (!n.endsWith(ARTWORK_ORIGINAL_SUFFIX)) continue
+                    val size = runCatching { afc.stat("$dir/$n").size }.getOrDefault(0L)
+                    if (++seen % 500 == 0) log("  checked $seen covers…")
+                    if (size > ARTWORK_MAX_BYTES) big += "$dir/$n" to size
+                }
+            }
+            big.sortByDescending { it.second }
+            val todo = if (limit != null) big.take(limit) else big
+            log("$seen covers; ${big.size} over ${ARTWORK_MAX_BYTES / 1024} KB (${humanSize(big.sumOf { it.second })}).")
+            if (todo.isEmpty()) return@withService
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
+            val testFolder = "$MUSICLIB_SUBFOLDER/Artwork compress test $stamp"
+            var before = 0L
+            var after = 0L
+            val replacements = ArrayList<Pair<String, ByteArray>>()
+            for ((i, item) in todo.withIndex()) {
+                val (path, size) = item
+                val name = path.substringAfterLast('/')
+                val orig = java.io.ByteArrayOutputStream().also { afc.copyFile(path, it) }.toByteArray()
+                if (orig.size < 2 || orig[0] != 0xFF.toByte() || orig[1] != 0xD8.toByte()) { log("  skipped $name: not a JPEG"); continue }
+                val small = shrinkJpeg(orig, ARTWORK_MAX_BYTES)
+                if (small == null) { log("  skipped $name: couldn't decode it"); continue }
+                if (limit != null) {
+                    runCatching { saveBytes("${i + 1} before - $name", testFolder, orig) }
+                    runCatching { saveBytes("${i + 1} after - $name", testFolder, small) }
+                    log("  ${i + 1}. $name: ${humanSize(size)} → ${humanSize(small.size.toLong())}")
+                } else if ((i + 1) % 100 == 0) log("  ${i + 1} of ${todo.size}…")
+                before += size
+                after += small.size
+                replacements += path to small
+                // Write in batches so memory stays small; each batch is swapped in with the safe rename.
+                if (replacements.size >= 50 || i == todo.lastIndex) {
+                    AfcSafeRestore.replaceFiles(afc, replacements.map { (p, b) -> p to { b.inputStream() } })
+                    changed += replacements.size
+                    replacements.forEach { (p, _) -> runCatching { afc.remove(p + AfcSafeRestore.BACKUP_SUFFIX) } }
+                    replacements.clear()
+                }
+            }
+            log("Compressed $changed cover${if (changed == 1) "" else "s"}: ${humanSize(before)} → ${humanSize(after)} (saved ${humanSize(before - after)}) ✓")
+            if (limit != null) log("Before/after copies: Download/${IpaSaver.FOLDER}/$testFolder")
+        }
+        if (changed > 0) {
+            restartForMusic(mux, lockdown)
+            if (limit != null) log("Then open those albums in Music (album list and Now Playing) and check the covers still show.")
+        }
+    }
+}
