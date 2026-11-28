@@ -547,7 +547,19 @@ class MainActivity : androidx.activity.ComponentActivity() {
         data class Download(val items: List<BrowserItem>, val returnTo: String) : BrowserCmd()
         /** Copy files picked on the phone into [dir] on the device. */
         data class Upload(val uris: List<android.net.Uri>, val dir: String) : BrowserCmd()
+        /** Renames [from] to [newName] in the same folder. */
+        data class Rename(val from: String, val newName: String, val returnTo: String) : BrowserCmd()
+        /** Deletes files and folders (with everything in them). */
+        data class Delete(val items: List<BrowserItem>, val returnTo: String) : BrowserCmd()
+        /** Copies (or moves, if [move]) [items] into [dir]. */
+        data class Paste(val items: List<BrowserItem>, val move: Boolean, val dir: String) : BrowserCmd()
         object Close : BrowserCmd()
+    }
+
+    /** Items picked with Copy or Move in the file browser, waiting to be pasted into another folder. */
+    internal class FileClip {
+        var items: List<BrowserItem> = emptyList()
+        var move = false
     }
 
     internal data class BrowserEntry(val name: String, val entry: AfcClient.Entry?)

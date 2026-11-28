@@ -125,6 +125,7 @@ import us.dannyhand.ipabackup.MainActivity.StopNowException
 import us.dannyhand.ipabackup.MainActivity.BrowserItem
 import us.dannyhand.ipabackup.MainActivity.BrowserCmd
 import us.dannyhand.ipabackup.MainActivity.BrowserEntry
+import us.dannyhand.ipabackup.MainActivity.FileClip
 import us.dannyhand.ipabackup.MainActivity.MusicCmd
 import us.dannyhand.ipabackup.MainActivity.PhotoCmd
 import us.dannyhand.ipabackup.MainActivity.SquareFrame
@@ -160,6 +161,7 @@ internal fun MainActivity.browseFiles(device: UsbDevice) {
         stream.use {
             val afc = AfcClient(stream)
             val saver = IpaSaver(this)
+            val clip = FileClip()
             cmds.offer(BrowserCmd.Open("/"))
             while (true) {
                 // Close quietly if left idle.
@@ -181,11 +183,24 @@ internal fun MainActivity.browseFiles(device: UsbDevice) {
                             log("Lost the connection to the iPod (${e.message}). Check the OTG adapter.")
                             break
                         }
-                        runOnUiThread { showBrowser(label, cmd.path, entries, cmds) }
+                        runOnUiThread { showBrowser(label, cmd.path, entries, cmds, clip) }
                     }
                     is BrowserCmd.Prepare -> prepareSave(afc, cmd, cmds)
                     is BrowserCmd.Upload -> {
                         if (!uploadFiles(afc, cmd, viaAfc2 = afc2 != null)) break
+                        cmds.offer(BrowserCmd.Open(cmd.dir))
+                    }
+                    is BrowserCmd.Rename -> {
+                        if (!fileOp { renamePath(afc, cmd) }) break
+                        cmds.offer(BrowserCmd.Open(cmd.returnTo))
+                    }
+                    is BrowserCmd.Delete -> {
+                        if (!fileOp { deletePaths(afc, cmd.items) }) break
+                        cmds.offer(BrowserCmd.Open(cmd.returnTo))
+                    }
+                    is BrowserCmd.Paste -> {
+                        clip.items = emptyList()
+                        if (!fileOp { pastePaths(afc, cmd, viaAfc2 = afc2 != null) }) break
                         cmds.offer(BrowserCmd.Open(cmd.dir))
                     }
                     is BrowserCmd.Download -> {
@@ -309,7 +324,8 @@ internal fun MainActivity.dismissMeasuring() = runOnUiThread {
  * Folder view: tap opens folders / saves a file; hold starts multi-select (tap then toggles).
  * The current path is shown as selectable text. Back goes up a folder (or clears the selection).
  */
-internal fun MainActivity.showBrowser(label: String, path: String, entries: List<BrowserEntry>, cmds: LinkedBlockingQueue<BrowserCmd>) {
+internal fun MainActivity.showBrowser(label: String, path: String, entries: List<BrowserEntry>, cmds: LinkedBlockingQueue<BrowserCmd>,
+                                     clip: FileClip = FileClip()) {
     if (isFinishing) { cmds.offer(BrowserCmd.Close); return }
     val atRoot = path == "/"
     val density = resources.displayMetrics.density
@@ -390,13 +406,24 @@ internal fun MainActivity.showBrowser(label: String, path: String, entries: List
         adapter.notifyDataSetChanged()
         val pos = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE)
         val neu = dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL)
+        val neg = dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE)
+        neg.text = if (selecting) "More…" else "Close"
+        neg.isEnabled = !selecting || selected.isNotEmpty()
         if (selecting) {
-            hintView.text = "${selected.size} selected · tap to check or uncheck"
+            hintView.text = "${selected.size} selected · tap to check or uncheck · More… to rename, copy, move or delete"
             pos.visibility = View.VISIBLE
             pos.isEnabled = selected.isNotEmpty()
             pos.text = "Save ${selected.size}"
             neu.visibility = View.VISIBLE
             neu.text = "Cancel selection"
+        } else if (clip.items.isNotEmpty()) {
+            val n = clip.items.size
+            hintView.text = "$n item${if (n == 1) "" else "s"} to ${if (clip.move) "move" else "copy"} · open the folder to put ${if (n == 1) "it" else "them"} in"
+            pos.visibility = View.VISIBLE
+            pos.isEnabled = true
+            pos.text = (if (clip.move) "Move" else "Copy") + " $n here"
+            neu.visibility = View.VISIBLE
+            neu.text = if (clip.move) "Cancel move" else "Cancel copy"
         } else {
             hintView.text = "Tap to open · hold to select several"
             pos.visibility = View.VISIBLE
@@ -442,8 +469,32 @@ internal fun MainActivity.showBrowser(label: String, path: String, entries: List
         true
     }
 
+    fun selectedItems() = selected.sorted().mapNotNull { i ->
+        val (name, e) = entries[i]
+        e?.let { BrowserItem(join(path, name), it.isDir, it.size) }
+    }
+
+    fun showActions() {
+        val items = selectedItems()
+        if (items.isEmpty()) return
+        val actions = ArrayList<Pair<String, () -> Unit>>()
+        if (items.size == 1) actions += "Rename…" to { askRename(items[0], path) { newName -> go(BrowserCmd.Rename(items[0].path, newName, path)) } }
+        actions += "Copy to another folder" to { clip.items = items; clip.move = false; clearSelection() }
+        actions += "Move to another folder" to { clip.items = items; clip.move = true; clearSelection() }
+        actions += "Delete…" to { confirmDelete(items, label.contains("AFC2")) { go(BrowserCmd.Delete(items, path)) } }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(if (items.size == 1) items[0].path.substringAfterLast('/') else "${items.size} items")
+            .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+            .setNegativeButton("Back", null)
+            .show()
+    }
+
     dialog.setOnShowListener {
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            if (!selecting && clip.items.isNotEmpty()) {
+                go(BrowserCmd.Paste(clip.items, clip.move, path))
+                return@setOnClickListener
+            }
             if (!selecting) {
                 // Hand the queue to the picker callback, which sends Upload (or reopens this folder if cancelled).
                 if (!handled) {
@@ -454,16 +505,17 @@ internal fun MainActivity.showBrowser(label: String, path: String, entries: List
                 }
                 return@setOnClickListener
             }
-            val items = selected.sorted().mapNotNull { i ->
-                val (name, e) = entries[i]
-                e?.let { BrowserItem(join(path, name), it.isDir, it.size) }
-            }
+            val items = selectedItems()
             if (items.isNotEmpty()) go(BrowserCmd.Prepare(items, path))
         }
         dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-            if (selecting) clearSelection() else go(BrowserCmd.Prepare(listOf(BrowserItem(path, true, 0)), path))
+            when {
+                selecting -> clearSelection()
+                clip.items.isNotEmpty() -> { clip.items = emptyList(); refresh() }
+                else -> go(BrowserCmd.Prepare(listOf(BrowserItem(path, true, 0)), path))
+            }
         }
-        dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setOnClickListener { go(BrowserCmd.Close) }
+        dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).setOnClickListener { if (selecting) showActions() else go(BrowserCmd.Close) }
         refresh()
     }
     dialog.setOnKeyListener { _, keyCode, event ->
@@ -580,4 +632,143 @@ internal fun MainActivity.downloadPath(afc: AfcClient, saver: IpaSaver, path: St
             throw e
         }
     }
+}
+
+// ---------------------------------------------------------------- rename, copy, move, delete
+
+/** Runs a file operation on the browser's worker thread. Returns false if the connection was lost. */
+internal fun MainActivity.fileOp(op: () -> Unit): Boolean = try {
+    op(); true
+} catch (e: AfcException) {
+    log("  FAILED: ${e.message}"); true
+} catch (e: Exception) {
+    log("  FAILED: ${e.message}")
+    log("Lost the connection to the iPod. Check the OTG adapter.")
+    false
+}
+
+/** Names AFC (and iOS) can't take: empty, ".", "..", or containing a slash or NUL. */
+internal fun badFileName(name: String) = name.isBlank() || name == "." || name == ".." || '/' in name || '\u0000' in name
+
+internal fun MainActivity.askRename(item: BrowserItem, dir: String, onName: (String) -> Unit) {
+    val old = item.path.substringAfterLast('/')
+    val pad = (20 * resources.displayMetrics.density).toInt()
+    val input = android.widget.EditText(this).apply {
+        setText(old)
+        setSingleLine()
+        // Select the name without its extension, as file managers do.
+        val dot = old.lastIndexOf('.')
+        setSelection(0, if (!item.isDir && dot > 0) dot else old.length)
+    }
+    val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+    val d = MaterialAlertDialogBuilder(this)
+        .setTitle("Rename")
+        .setView(box)
+        .setPositiveButton("Rename", null)
+        .setNegativeButton("Cancel", null)
+        .create()
+    d.setOnShowListener {
+        d.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text.toString().trim()
+            when {
+                name == old -> d.dismiss()
+                badFileName(name) -> input.error = "Names can't be empty or contain /"
+                else -> { d.dismiss(); onName(name) }
+            }
+        }
+        input.requestFocus()
+        d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    }
+    d.show()
+}
+
+/** Paths outside the user's area, where deleting can stop the device from starting. */
+internal fun isSystemPath(path: String) =
+    !(path.startsWith("/var/mobile") || path.startsWith("/private/var/mobile") || path.startsWith("/User"))
+
+internal fun MainActivity.confirmDelete(items: List<BrowserItem>, viaAfc2: Boolean, onYes: () -> Unit) {
+    val folders = items.count { it.isDir }
+    val what = if (items.size == 1) "“${items[0].path.substringAfterLast('/')}”" + (if (folders == 1) " and everything in it" else "")
+        else "${items.size} items" + (if (folders > 0) " (including $folders folder${if (folders == 1) "" else "s"} and everything in them)" else "")
+    val system = viaAfc2 && items.any { isSystemPath(it.path) }
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Delete?")
+        .setMessage("Permanently delete $what from the iPod? This can't be undone." +
+            if (system) "\n\n⚠ This is a system location. Deleting the wrong file here can stop the iPod from starting." else "")
+        .setPositiveButton("Delete") { _, _ -> onYes() }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
+internal fun MainActivity.renamePath(afc: AfcClient, cmd: BrowserCmd.Rename) {
+    val to = join(parent(cmd.from), cmd.newName)
+    if (runCatching { afc.fileInfo(to) }.isSuccess) { log("Can't rename: “${cmd.newName}” already exists there."); return }
+    log("\nRenaming ${cmd.from} → ${cmd.newName}")
+    afc.rename(cmd.from, to)
+    log("  ✓")
+}
+
+internal fun MainActivity.deletePaths(afc: AfcClient, items: List<BrowserItem>) {
+    log("\nDeleting ${items.size} item${if (items.size == 1) "" else "s"}…")
+    var files = 0
+    for (item in items) {
+        files += afc.removeTree(item.path)
+        log("  ✓ ${item.path}")
+    }
+    log("Deleted ${items.size} item${if (items.size == 1) "" else "s"} ($files file${if (files == 1) "" else "s"}).")
+}
+
+/**
+ * Copy or move into [BrowserCmd.Paste.dir]. Moving is a rename on the device (instant, any size).
+ * AFC has no copy command, so copying goes through the phone: each file is read into a temporary
+ * file and written back under the new path. Name clashes get " (2)" etc.
+ */
+internal fun MainActivity.pastePaths(afc: AfcClient, cmd: BrowserCmd.Paste, viaAfc2: Boolean) {
+    val verb = if (cmd.move) "Moving" else "Copying"
+    log("\n$verb ${cmd.items.size} item${if (cmd.items.size == 1) "" else "s"} to ${cmd.dir}")
+    for (item in cmd.items) {
+        val src = item.path.trimEnd('/')
+        val name = src.substringAfterLast('/')
+        if (cmd.dir == src || cmd.dir.startsWith("$src/")) { log("  skipped $name: can't put a folder inside itself"); continue }
+        if (cmd.move && parent(src) == cmd.dir) { log("  skipped $name: already in this folder"); continue }
+        val target = join(cmd.dir, freeName(afc, cmd.dir, name))
+        if (cmd.move) {
+            afc.rename(src, target)
+            log("  ✓ $name")
+        } else {
+            val n = copyTree(afc, src, target, viaAfc2)
+            log("  ✓ $name" + (if (item.isDir) " ($n file${if (n == 1) "" else "s"})" else "") +
+                (if (target.substringAfterLast('/') != name) " as ${target.substringAfterLast('/')}" else ""))
+        }
+    }
+    log("Done.")
+}
+
+/** Copies a file or folder on the device to [dst]. Returns the number of files copied. Links are skipped. */
+internal fun MainActivity.copyTree(afc: AfcClient, src: String, dst: String, viaAfc2: Boolean): Int {
+    val e = afc.stat(src)
+    if (e.isLink) { log("  (skipped link $src)"); return 0 }
+    if (e.isDir) {
+        afc.makeDir(dst)
+        var n = 0
+        for (child in afc.readDir(src).sorted()) n += copyTree(afc, join(src, child), join(dst, child), viaAfc2)
+        return n
+    }
+    val tmp = java.io.File.createTempFile("afccopy", null, cacheDir)
+    try {
+        java.io.FileOutputStream(tmp).use { afc.copyFile(src, it) }
+        // Remembered until written, so Clean up can delete a half-copied file if the cable comes out.
+        prefs.edit().putString(PREF_PARTIAL_UPLOAD, (if (viaAfc2) "afc2:" else "afc:") + dst).commit()
+        try {
+            tmp.inputStream().use { afc.writeFile(dst, it, tmp.length()) }
+        } catch (ex: AfcException) {
+            runCatching { afc.remove(dst) }
+            throw ex
+        }
+        prefs.edit().remove(PREF_PARTIAL_UPLOAD).apply()
+    } finally {
+        tmp.delete()
+    }
+    if (e.size > 8L shl 20) log("    ${src.substringAfterLast('/')} (${humanSize(e.size)})")
+    return 1
 }

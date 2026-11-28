@@ -191,7 +191,7 @@ internal fun MainActivity.showPicker(device: UsbDevice, apps: List<InstallationP
         isChecked = prefs.getBoolean("auto_backup", false)
         setOnCheckedChangeListener { _, on ->
             prefs.edit().putBoolean("auto_backup", on).apply()
-            if (on) Toast.makeText(this@showPicker, "When Android asks which app to open for this device, pick IPA Backup and tick Always.", Toast.LENGTH_LONG).show()
+            if (on) Toast.makeText(this@showPicker, "New apps will be backed up whenever the iPod is plugged in. If Android ever asks which app to open for it, pick IPA Backup and tick Always.", Toast.LENGTH_LONG).show()
         }
     }
     val iconCache = IconCache(this)
