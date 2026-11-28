@@ -210,8 +210,8 @@ internal fun MainActivity.showMusicLibraryDialog(device: UsbDevice, found: List<
             setOnClickListener {
                 MaterialAlertDialogBuilder(this@showMusicLibraryDialog)
                     .setTitle("Run the playback test?")
-                    .setMessage("Adds two test copies of one of your synced songs (one with its integrity value, one without), " +
-                        "then restarts the device. Close Music first. The library is backed up first; restore that backup to remove them.")
+                    .setMessage("Changes two of your synced songs (at the top of the song list): one loses its integrity value, the other is renamed " +
+                        "\"Test D - …\". Then restarts the device. Close Music first. The library is backed up first; restore that backup to undo it.")
                     .setPositiveButton("Run") { _, _ -> runPlaybackTest(device) }
                     .setNegativeButton("Cancel", null)
                     .show()
@@ -280,7 +280,10 @@ internal fun MainActivity.zipMusicLibrary(afc: AfcClient, owner: String, artwork
             "The songs themselves (iTunes_Control/Music) are not included.\n" +
             "Restore it with Tools › Music library › Restore.\n").toByteArray(), "README.txt")
         // The cover images live inside the library folder on iOS 6; leave them out unless artwork was asked for.
-        z.addTree(LIB_DIR, LIB_DIR.trimStart('/') + "/") { name -> artwork || name != "Artwork" }
+        // Leftovers of earlier swaps (the previous database kept as .backup) aren't part of the library.
+        z.addTree(LIB_DIR, LIB_DIR.trimStart('/') + "/") { name ->
+            (artwork || name != "Artwork") && !name.endsWith(".backup") && !name.endsWith(".ipabackup-new")
+        }
         if (artwork && runCatching { afc.stat(ART_DIR) }.isSuccess) z.addTree(ART_DIR, ART_DIR.trimStart('/') + "/")
         zos.finish()
         zos.flush()

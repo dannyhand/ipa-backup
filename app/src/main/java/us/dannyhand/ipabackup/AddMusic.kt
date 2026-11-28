@@ -484,7 +484,7 @@ private fun MainActivity.runAddSongs(device: UsbDevice, songs: List<StagedSong>,
  * files of songs added by this app are where the library says.
  */
 internal fun MainActivity.runPlaybackTest(device: UsbDevice) {
-    log("\nPlayback test: copying an existing song with and without its integrity value…")
+    log("\nPlayback test 2: changing two existing songs in one way each…")
     runOnDevice(device) { mux, lockdown ->
         var done = false
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
@@ -509,20 +509,29 @@ internal fun MainActivity.runPlaybackTest(device: UsbDevice) {
                 // An iTunes-synced MP3 whose file is really there.
                 val candidates = db.query("SELECT e.item_pid, e.title, b.path, e.location, e.file_size, length(e.integrity) FROM item_extra e " +
                     "JOIN item i USING (item_pid) JOIN base_location b USING (base_location_id) " +
-                    "WHERE i.media_type = 8 AND e.integrity IS NOT NULL AND e.location LIKE '%.mp3' ORDER BY e.title LIMIT 40")
-                val src = candidates.firstOrNull { r -> fileCheck("${r[2]}/${r[3]}", (r[4] as Number).toLong()) == "present, size matches" }
-                    ?: throw IOException("Couldn't find a synced MP3 to copy")
-                val srcPid = (src[0] as Number).toLong()
-                log("Copying \"${src[1]}\" (${src[2]}/${src[3]}, integrity ${src[5]} bytes)")
+                    "WHERE i.media_type = 8 AND e.integrity IS NOT NULL AND e.location LIKE '%.mp3' AND e.title NOT LIKE 'Test %' ORDER BY e.title LIMIT 40")
+                val usable = candidates.filter { r -> fileCheck("${r[2]}/${r[3]}", (r[4] as Number).toLong()) == "present, size matches" }
+                if (usable.size < 2) throw IOException("Couldn't find two synced MP3s to test with")
+                // Two songs that already play, each changed in one way only:
+                //  C keeps everything but loses its integrity value -> if it stops playing, iOS checks integrity.
+                //  D keeps its integrity value but gets a new title -> if it stops playing, integrity covers the song's details.
+                val (c, d) = usable[0] to usable[1]
+                val cPid = (c[0] as Number).toLong(); val dPid = (d[0] as Number).toLong()
+                val dTitle = "Test D - ${d[1]}"
                 sdb.beginTransaction()
                 try {
                     val w = us.dannyhand.ipabackup.music.LibraryWriter(db)
-                    w.cloneItem(srcPid, "Test A (with integrity) - ${src[1]}", keepIntegrity = true)
-                    w.cloneItem(srcPid, "Test B (no integrity) - ${src[1]}", keepIntegrity = false)
+                    db.exec("UPDATE item_extra SET integrity = NULL WHERE item_pid = $cPid")
+                    val t = w.order(dTitle)
+                    sdb.execSQL("UPDATE item_extra SET title = ?, sort_title = ? WHERE item_pid = $dPid", arrayOf(dTitle, dTitle))
+                    db.exec("UPDATE item SET title_order = ${t.order}, title_order_section = ${t.section} WHERE item_pid = $dPid")
+                    db.exec("UPDATE item_search SET search_title = ${t.order} WHERE item_pid = $dPid")
                     sdb.setTransactionSuccessful()
                 } finally {
                     sdb.endTransaction()
                 }
+                log("Test C: \"${c[1]}\" now has no integrity value (nothing else changed)")
+                log("Test D: \"${d[1]}\" renamed to \"$dTitle\" (integrity kept)")
                 sdb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE)", null).use { it.moveToFirst() }
                 val check = sdb.rawQuery("PRAGMA integrity_check", null).use { c -> if (c.moveToFirst()) c.getString(0) else "?" }
                 if (check != "ok") throw IOException("The edited library failed SQLite's integrity check ($check); nothing was changed on the device")
@@ -535,7 +544,7 @@ internal fun MainActivity.runPlaybackTest(device: UsbDevice) {
         }
         if (!done) return@runOnDevice
         runCatching { withService(mux, lockdown, us.dannyhand.ipabackup.diag.DiagnosticsRelay.SERVICE) { us.dannyhand.ipabackup.diag.DiagnosticsRelay(it).restart() } }
-            .onSuccess { log("Restarting. Then in Music › Songs, under T, play \"Test A\" and \"Test B\" and note which ones play.") }
-            .onFailure { log("Couldn't restart (${it.message}); restart the device, then play \"Test A\" and \"Test B\" under T in Songs.") }
+            .onSuccess { log("Restarting. Then in Music › Songs, play the Test C song (named above) and \"Test D\" (under T), and note which ones play.") }
+            .onFailure { log("Couldn't restart (${it.message}); restart the device, then play the Test C and Test D songs.") }
     }
 }
