@@ -305,6 +305,10 @@ internal fun MainActivity.confirmMusicLibraryRestore(device: UsbDevice, uri: and
         return
     }
     val restart = MaterialCheckBox(this).apply { text = "Restart the device afterwards (recommended)"; isChecked = true }
+    val backup = MaterialCheckBox(this).apply {
+        text = "Back up the current library to this phone first" + if (names.any(::isArtworkEntry)) " (with artwork)" else ""
+        isChecked = true
+    }
     val pad = (20 * resources.displayMetrics.density).toInt()
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -314,26 +318,29 @@ internal fun MainActivity.confirmMusicLibraryRestore(device: UsbDevice, uri: and
             text = "Puts back the library database from this backup (${libFiles.count { !isArtworkEntry(it) }} database files" +
                 (if (names.any(::isArtworkEntry)) ", with artwork" else "") + ").\n\n" +
                 "Songs added since the backup will be missing from the Music app (their files stay on the device), " +
-                "and play counts go back to the backup's.\n\nThe current library is backed up first, so this can be undone. " +
-                "Close the Music app before restoring."
+                "and play counts go back to the backup's.\n\nClose the Music app before restoring."
         })
+        addView(backup)
         addView(restart)
     }
     MaterialAlertDialogBuilder(this)
         .setTitle("Restore music library?")
         .setView(body)
-        .setPositiveButton("Restore") { _, _ -> runMusicLibraryRestore(device, uri, names, restart.isChecked) }
+        .setPositiveButton("Restore") { _, _ -> runMusicLibraryRestore(device, uri, names, restart.isChecked, backup.isChecked) }
         .setNegativeButton("Cancel", null)
         .show()
 }
 
-internal fun MainActivity.runMusicLibraryRestore(device: UsbDevice, uri: android.net.Uri, zipNames: List<String>, restart: Boolean) {
+internal fun MainActivity.runMusicLibraryRestore(device: UsbDevice, uri: android.net.Uri, zipNames: List<String>, restart: Boolean,
+                                                backupFirst: Boolean = true) {
     log("\nRestoring the music library database…")
     runOnDevice(device) { mux, lockdown ->
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
-            log("Backing up the current library first…")
-            zipMusicLibrary(afc, lockdown.deviceName, artwork = zipNames.any(::isArtworkEntry), label = " (before restore)")
+            if (backupFirst) {
+                log("Backing up the current library first…")
+                zipMusicLibrary(afc, lockdown.deviceName, artwork = zipNames.any(::isArtworkEntry), label = " (before restore)")
+            } else log("Skipping the backup of the current library (unticked).")
             // SQLite side files that aren't in the backup belong to the current database: left in place they'd be
             // replayed onto the restored one and corrupt it, so they're moved aside (to .backup) too.
             val inZip = zipNames.map { "/$it" }.toSet()
@@ -359,7 +366,7 @@ internal fun MainActivity.runMusicLibraryRestore(device: UsbDevice, uri: android
                 if (artCopies.size > 50) progress(i + 1L, artCopies.size.toLong(), "Removing old artwork copies")
             }
             log("Restored ${r.files} files ✓ (${r.replaced} replaced; the previous database files are kept on the device as .backup files" +
-                (if (removed > 0) ", and $removed old artwork copies were removed: they're in the \"before restore\" backup on this phone" else "") + ")")
+                (if (removed > 0) ", and $removed old artwork copies were removed" + (if (backupFirst) ": they're in the \"before restore\" backup on this phone" else "") else "") + ")")
         }
         if (restart) {
             runCatching { withService(mux, lockdown, DiagnosticsRelay.SERVICE) { DiagnosticsRelay(it).restart() } }

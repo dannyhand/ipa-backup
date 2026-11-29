@@ -198,26 +198,39 @@ internal fun MainActivity.confirmArtworkRestore(device: UsbDevice, uri: android.
     }.getOrDefault(emptyList())
     val art = names.filter(::isArtworkEntry).filter { !it.endsWith(AfcSafeRestore.BACKUP_SUFFIX) }
     if (art.isEmpty()) { log("That zip has no artwork in it (pick an Artwork backup, or a Music Library backup made with artwork)."); return }
+    val pad = (20 * resources.displayMetrics.density).toInt()
+    val backup = MaterialCheckBox(this).apply { text = "Back up the current artwork to this phone first"; isChecked = true }
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pad, pad / 2, pad, 0)
+        addView(TextView(this@confirmArtworkRestore).apply {
+            textSize = 14f
+            text = "Puts back ${art.size} artwork files from this backup. The library database isn't changed." +
+                (if (names.any { isLibraryDbEntry(it) }) "\n\n(This is a full library backup; only its artwork is used.)" else "") +
+                "\n\nClose the Music app first; the device restarts afterwards."
+        })
+        addView(backup)
+    }
     MaterialAlertDialogBuilder(this)
         .setTitle("Restore artwork?")
-        .setMessage("Puts back ${art.size} artwork files from this backup. The library database isn't changed." +
-            (if (names.any { isLibraryDbEntry(it) }) "\n\n(This is a full library backup; only its artwork is used.)" else "") +
-            "\n\nThe current artwork is backed up to this phone first. Close the Music app first; the device restarts afterwards.")
-        .setPositiveButton("Restore") { _, _ -> runArtworkRestore(device, uri, art.size.toLong()) }
+        .setView(body)
+        .setPositiveButton("Restore") { _, _ -> runArtworkRestore(device, uri, art.size.toLong(), backup.isChecked) }
         .setNegativeButton("Cancel", null)
         .show()
 }
 
 private fun isLibraryDbEntry(name: String) = name.startsWith(LIB_DIR.trimStart('/') + "/") && !isArtworkEntry(name)
 
-internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.Uri, total: Long) {
+internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.Uri, total: Long, backupFirst: Boolean = true) {
     log("\nRestoring artwork…")
     runOnDevice(device) { mux, lockdown ->
         var ok = false
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
-            log("Backing up the current artwork first…")
-            zipArtwork(afc, lockdown.deviceName, " (before artwork restore)")
+            if (backupFirst) {
+                log("Backing up the current artwork first…")
+                zipArtwork(afc, lockdown.deviceName, " (before artwork restore)")
+            } else log("Skipping the backup of the current artwork (unticked).")
             log("Copying the artwork to the device under temporary names…")
             var copied = 0L
             val r = contentResolver.openInputStream(uri)!!.use {
@@ -231,7 +244,7 @@ internal fun MainActivity.runArtworkRestore(device: UsbDevice, uri: android.net.
                 runCatching { afc.remove(p) }
                 if (old.size > 50) progress(i + 1L, old.size.toLong(), "Removing old copies")
             }
-            log("Restored ${r.files} artwork files ✓ (${r.replaced} replaced; the previous ones are in the \"before artwork restore\" backup on this phone)")
+            log("Restored ${r.files} artwork files ✓ (${r.replaced} replaced" + (if (backupFirst) "; the previous ones are in the \"before artwork restore\" backup on this phone" else "") + ")")
             ok = true
         }
         if (ok) restartForMusic(mux, lockdown)
