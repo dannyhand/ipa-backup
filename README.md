@@ -96,7 +96,7 @@ iTunes and iBooks are trademarks of Apple Inc.
 ## Usage
 
 1. Connect the iOS device to the phone and open IPA Backup (or accept the "open with" prompt).
-2. Tap **Apps**. The first time, unlock the device; the app pairs with it like a computer would.
+2. Tap **Back Up Apps**. The first time, unlock the device; the app pairs with it like a computer would.
 3. Pick apps, or tap **Back up all**.
 
 ## Notes
@@ -182,13 +182,14 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Files: browse and save (AFC2, whole filesystem) | ✅ | |
 | Files: upload, rename, copy, move, delete | ✅ | |
 | Music library: back up and restore | ✅ | With and without artwork |
-| Artwork: back up only | ✅ | |
-| Artwork: restore only | — | |
-| Artwork: compress covers to 75 KB | ✅ | Tested on 5 covers; they still show in the album list and Now Playing |
+| Album art: back up only | ✅ | |
+| Album art: restore only | — | |
+| Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
-| Certificates over Wi-Fi | — | |
+| Certificates over Wi-Fi | ✅ | Installed from Safari |
 | Save activity log | ✅ | |
+| Stop button and progress | ✅ | |
 
 ## Building
 

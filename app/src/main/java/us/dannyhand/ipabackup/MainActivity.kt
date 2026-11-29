@@ -96,6 +96,7 @@ import us.dannyhand.ipabackup.ui.UiState
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -184,6 +185,17 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         AfcClient.stopCheck = { checkStopNow() }
+        // Back on the main screen asks before closing the app (dialogs handle Back themselves).
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle("Close IPA Backup?")
+                    .setMessage(if (busy) "A task is still running; closing stops it." else "Are you sure you want to close the app?")
+                    .setPositiveButton("Close") { _, _ -> finish() }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
         super.onCreate(savedInstanceState)
 
         enableEdgeToEdge()
@@ -193,30 +205,31 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
         // Feature tiles, grouped into sections, at most three per row.
         val features = listOf(
-            Feature("Back up apps", Icons.Outlined.Apps, "Apps") { withDevice(this::probe) },
-            Feature("Restore", Icons.Outlined.InstallMobile, "Apps") { withDevice(this::showRestorePicker) },
-            Feature("Uninstall", Icons.Outlined.DeleteSweep, "Apps") { withDevice(this::startUninstall) },
-            Feature("Music", Icons.Outlined.LibraryMusic, "Media") { startMedia(MediaView.MUSIC) },
-            Feature("Photos", Icons.Outlined.PhotoLibrary, "Media") { withDevice(this::browsePhotos) },
-            Feature("Synced Videos", Icons.Outlined.Movie, "Media") { startMedia(MediaView.VIDEOS) },
-            Feature("Other Audio", Icons.Outlined.Podcasts, "Media") { startMedia(MediaView.AUDIO) },
-            Feature("Voice Memos", Icons.Outlined.Mic, "Media") { withDevice(this::browseVoiceMemos) },
-            Feature("Books", Icons.Outlined.MenuBook, "Media") { startBooks() },
-            Feature("Messages", Icons.Outlined.Forum, "Personal data", needsJailbreak = true) { withDevice(this::exportMessages) },
-            Feature("Contacts, Notes & more", Icons.Outlined.Contacts, "Personal data", needsJailbreak = true) { withDevice(this::exportPersonalData) },
-            Feature("Cydia packages", Icons.Outlined.Extension, "Personal data", needsJailbreak = true) { withDevice(this::exportCydia) },
-            Feature("Device info", Icons.Outlined.Info, "Device") { withDevice(this::showDeviceInfo) },
+            Feature("Back Up Apps", Icons.Outlined.Apps, "Apps") { withDevice(this::probe) },
+            Feature("Restore Apps", Icons.Outlined.InstallMobile, "Apps") { withDevice(this::showRestorePicker) },
+            Feature("Uninstall Apps", Icons.Outlined.DeleteSweep, "Apps") { withDevice(this::startUninstall) },
+            Feature("Music", Icons.Outlined.LibraryMusic, "Media Backup") { startMedia(MediaView.MUSIC) },
+            Feature("Photos", Icons.Outlined.PhotoLibrary, "Media Backup") { withDevice(this::showPhotosMenu) },
+            Feature("Synced Videos", Icons.Outlined.Movie, "Media Backup") { startMedia(MediaView.VIDEOS) },
+            Feature("Other Audio", Icons.Outlined.Podcasts, "Media Backup") { startMedia(MediaView.AUDIO) },
+            Feature("Voice Memos", Icons.Outlined.Mic, "Media Backup") { withDevice(this::browseVoiceMemos) },
+            Feature("Books (Backup/Add)", Icons.Outlined.MenuBook, "Media Backup") { startBooks() },
+            Feature("Messages", Icons.Outlined.Forum, "Personal Data", needsJailbreak = true) { withDevice(this::exportMessages) },
+            Feature("Contacts, Notes & More", Icons.Outlined.Contacts, "Personal Data", needsJailbreak = true) { withDevice(this::exportPersonalData) },
+            Feature("Cydia Packages", Icons.Outlined.Extension, "Personal Data", needsJailbreak = true) { withDevice(this::exportCydia) },
+            Feature("Device Info", Icons.Outlined.Info, "Device") { withDevice(this::showDeviceInfo) },
             Feature("Power", Icons.Outlined.PowerSettingsNew, "Device") { withDevice(this::showPower) },
-            Feature("Home screen", Icons.Outlined.Dashboard, "Device") { withDevice(this::showHomeScreen) },
-            Feature("System log", Icons.Outlined.Terminal, "Device") { withDevice(this::showSyslog) },
-            Feature("Crash reports", Icons.Outlined.BugReport, "Device") { withDevice(this::browseCrashReports) },
-            Feature("Full backup", Icons.Outlined.Backup, "Device") { withDevice(this::startFullBackup) },
+            Feature("Home Screen", Icons.Outlined.Dashboard, "Device") { withDevice(this::showHomeScreen) },
+            Feature("System Log", Icons.Outlined.Terminal, "Device") { withDevice(this::showSyslog) },
+            Feature("Crash Reports", Icons.Outlined.BugReport, "Device") { withDevice(this::browseCrashReports) },
+            Feature("Full Backup", Icons.Outlined.Backup, "Device") { withDevice(this::startFullBackup) },
+            Feature("Music Library", Icons.Outlined.Storage, "Library") { withDevice(this::startMusicLibraryBackup) },
+            Feature("Album Art", Icons.Outlined.Image, "Library") { withDevice { showArtworkMenu(it, null) } },
             Feature("Files", Icons.Outlined.FolderOpen, "Tools") { withDevice(this::browseFiles) },
-            Feature("Music library", Icons.Outlined.Storage, "Tools") { withDevice(this::startMusicLibraryBackup) },
-            Feature("Clean up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
+            Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
         )
-        val notes = mapOf("Personal data" to "needs a jailbroken device with AFC2")
+        val notes = mapOf("Personal Data" to "needs a jailbroken device with AFC2")
         setContent {
             IpaBackupTheme {
                 MainScreen(

@@ -199,17 +199,8 @@ internal fun MainActivity.showMusicLibraryDialog(device: UsbDevice, found: List<
             textSize = 14f
         })
         addView(art)
-        if (found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
-            this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-            text = "Export a small sample (for development)"
-            setOnClickListener { exportLibrarySample(device) }
-        })
-        addView(com.google.android.material.button.MaterialButton(
-            this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
-            text = "Artwork…"
-            isEnabled = artSize > 0
-            setOnClickListener { showArtworkMenu(device, artSize) }
-        })
+        if (found.any { it.startsWith("MediaLibrary") }) 
+        
         if (ADDING_MEDIA_ENABLED && found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
             this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = "Playback test (for development)"
@@ -284,7 +275,7 @@ internal fun MainActivity.zipMusicLibrary(afc: AfcClient, owner: String, artwork
         z.addStoredBytes(("Music library database backup made by IPA Backup on $stamp from $owner.\n" +
             "iTunes_Control/iTunes holds the library database; iTunes_Control/Artwork and iTunes_Control/iTunes/Artwork the cover art (if included).\n" +
             "The songs themselves (iTunes_Control/Music) are not included.\n" +
-            "Restore it with Tools › Music library › Restore.\n").toByteArray(), "README.txt")
+            "Restore it with Library › Music Library › Restore.\n").toByteArray(), "README.txt")
         // The cover images live inside the library folder on iOS 6; leave them out unless artwork was asked for.
         // Leftovers of earlier swaps (the previous database kept as .backup) aren't part of the library.
         z.addTree(LIB_DIR, LIB_DIR.trimStart('/') + "/") { name ->

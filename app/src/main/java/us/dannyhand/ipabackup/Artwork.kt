@@ -147,15 +147,14 @@ import us.dannyhand.ipabackup.MainActivity.Leftover
 internal const val ARTWORK_MAX_BYTES = 75 * 1024
 internal const val ARTWORK_ORIGINAL_SUFFIX = "_268500717.jpg"
 
-internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long) {
+internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long?) {
     val actions = listOf(
-        "Back up artwork only (${humanSize(artSize)})" to { runArtworkBackup(device) },
+        "Back up artwork only" + (artSize?.let { " (${humanSize(it)})" } ?: "") to { runArtworkBackup(device) },
         "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
         "Compress covers over ${ARTWORK_MAX_BYTES / 1024} KB" to { confirmArtworkCompress(device, limit = null) },
-        "Compress test: shrink the 5 largest covers" to { confirmArtworkCompress(device, limit = 5) },
     )
     MaterialAlertDialogBuilder(this)
-        .setTitle("Artwork")
+        .setTitle("Album Art")
         .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
         .setNegativeButton("Back", null)
         .show()
@@ -171,7 +170,7 @@ internal fun MainActivity.zipArtwork(afc: AfcClient, owner: String, label: Strin
         zos.setLevel(java.util.zip.Deflater.BEST_SPEED)
         val z = AfcZipper(afc, zos)
         z.addStoredBytes(("Album artwork backup made by IPA Backup on $stamp from $owner (no library database).\n" +
-            "Restore it with Tools › Music library › Artwork… › Restore artwork only.\n").toByteArray(), "README.txt")
+            "Restore it with Library › Album Art › Restore artwork only.\n").toByteArray(), "README.txt")
         addArtworkTrees(afc, z)
         zos.finish()
         zos.flush()

@@ -141,7 +141,10 @@ import us.dannyhand.ipabackup.MainActivity.Leftover
 // ---------------------------------------------------------------- file browser
 
 /** Root filesystem via AFC2 when jailbroken, else the media folder via regular AFC. */
-internal fun MainActivity.browseFiles(device: UsbDevice) {
+/** [mediaPath] opens that folder of the media area first (e.g. "DCIM"); the root otherwise. */
+internal fun MainActivity.browseFiles(device: UsbDevice) = browseFiles(device, null)
+
+internal fun MainActivity.browseFiles(device: UsbDevice, mediaPath: String?) {
     log("\nConnecting for file browsing…")
     val cmds = LinkedBlockingQueue<BrowserCmd>()
     runOnDevice(device) { mux, lockdown ->
@@ -162,7 +165,12 @@ internal fun MainActivity.browseFiles(device: UsbDevice) {
             val afc = AfcClient(stream)
             val saver = IpaSaver(this)
             val clip = FileClip()
-            cmds.offer(BrowserCmd.Open("/"))
+            // Over AFC2 the media area is /var/mobile/Media; over plain AFC it's the root.
+            cmds.offer(BrowserCmd.Open(when {
+                mediaPath == null -> "/"
+                afc2 != null -> "/var/mobile/Media/$mediaPath"
+                else -> "/$mediaPath"
+            }))
             while (true) {
                 // Close quietly if left idle.
                 val cmd = cmds.poll(15, TimeUnit.MINUTES) ?: break
@@ -595,7 +603,7 @@ internal fun MainActivity.uploadFiles(afc: AfcClient, cmd: BrowserCmd.Upload, vi
                 continue
             }
             log("  FAILED: ${e.message}")
-            log("Lost the connection to the iPod. Check the OTG adapter. Tools › Clean up can delete the partly copied file.")
+            log("Lost the connection to the iPod. Check the OTG adapter. Tools › Clean Up can delete the partly copied file.")
             return false
         }
     }

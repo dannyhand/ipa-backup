@@ -18,6 +18,7 @@ class AfcZipper(
     val skippedLinks = mutableListOf<String>()
     /** Zip paths (e.g. "Library/Caches") to leave out, along with everything under them. */
     var exclude: (String) -> Boolean = { false }
+    private val dirEntries = HashSet<String>()
 
     /**
      * Adds everything under device directory [root] into the zip under [zipPrefix]
@@ -26,7 +27,8 @@ class AfcZipper(
      */
     fun addTree(root: String, zipPrefix: String, include: (String) -> Boolean = { true }) {
         val prefix = if (zipPrefix.isEmpty() || zipPrefix.endsWith("/")) zipPrefix else "$zipPrefix/"
-        if (prefix.isNotEmpty()) addDirEntry(prefix, 0)
+        // A folder entry is written once, even when the same root is added in parts.
+        if (prefix.isNotEmpty() && dirEntries.add(prefix)) addDirEntry(prefix, 0)
         for (name in afc.readDir(root).sorted()) {
             if (!include(name)) continue
             walk(join(root, name), prefix + name)

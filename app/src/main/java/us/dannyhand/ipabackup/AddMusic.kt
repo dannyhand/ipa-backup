@@ -404,7 +404,7 @@ private fun MainActivity.confirmAddSongs(device: UsbDevice, songs: List<StagedSo
             text = "Adds ${songs.size} song${if (songs.size == 1) "" else "s"} (${humanSize(songs.sumOf { it.file.length() })}) to the device's Music library: " +
                 "copies the files into iTunes_Control/Music and writes them into MediaLibrary.sqlitedb the way iTunes does.\n\n" +
                 "This is new and only tested on a copy of a real library so far. Start with one or two songs. If anything goes wrong, " +
-                "Tools › Music library › Restore puts the library back from the backup.\n\nClose the Music app on the device first."
+                "Library › Music Library › Restore puts the library back from the backup.\n\nClose the Music app on the device first."
         })
         addView(backup)
         addView(restart)

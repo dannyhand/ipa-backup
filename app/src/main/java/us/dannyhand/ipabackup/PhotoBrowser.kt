@@ -139,6 +139,19 @@ import us.dannyhand.ipabackup.MainActivity.Leftover
 
 // ---------------------------------------------------------------- photos & videos
 
+/** Photos card: the camera roll browser, or the DCIM folder in Files. */
+internal fun MainActivity.showPhotosMenu(device: UsbDevice) {
+    val actions = listOf(
+        "Browse the camera roll" to { browsePhotos(device) },
+        "Open DCIM in Files" to { browseFiles(device, "DCIM") },
+    )
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Photos")
+        .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
 internal fun MainActivity.browsePhotos(device: UsbDevice) {
     log("\nReading the camera roll…")
     val cmds = LinkedBlockingQueue<PhotoCmd>()
