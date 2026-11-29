@@ -4,7 +4,26 @@ Back up the apps on an old iPod Touch, iPhone or iPad to your Android phone over
 with no computer, no root on the phone, and no jailbreak needed on the iOS device. See Device support 
 section below for which iOS versions are supported.
 
-Built to rescue App Store games that are long gone from the store, from an iPod Touch 4th gen on iOS 6.1.6.
+## Highlights
+
+**Backup** Apps (and their data), Music, Photos, Synced Videos (untested), Podcasts, Audiobooks (untested),
+Voice Memos, Books, Home Screen Layout and Wallpapers
+
+*If your device is jailbroken,* **backup** Messages, Contacts, Notes, Calendars, Safari Bookmarks/Reading 
+Lists/History, Call/FaceTime History, and a Cydia Installed Package List.
+
+**Restore** backed up Apps (and any ipa if AppSync is installed on your device) (with or without their data),
+**add/restore** Books, and **restore** a previously backed up Home Screen Layout
+
+**Backup** and **restore** Music Library Database files and Album Artwork. Option to **compress** your 
+Album Art, bringing any jpg to 75KB or lower (huge space saver).
+
+Includes a **File Browser** to view, copy, move, rename, delete, or copy to your Android device any file
+(if jailbroken), or any file that a PC could see otherwise.
+
+**Install** modern Certificates to make web browsers somewhat usable.
+
+**Install** .deb packages to be managed by Cydia after install. *AppSync* is included as a sample .deb.
 
 ## Disclaimer
 
