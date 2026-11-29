@@ -228,6 +228,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Files", Icons.Outlined.FolderOpen, "Tools") { withDevice(this::browseFiles) },
             Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
+            Feature("Install Packages", Icons.Outlined.Extension, "Tools", needsJailbreak = true) { withDevice(this::startPackages) },
         )
         val notes = mapOf("Personal Data" to "needs a jailbroken device with AFC2")
         setContent {
@@ -750,6 +751,21 @@ class MainActivity : androidx.activity.ComponentActivity() {
     }
     /** The zip picked next is for Restore artwork only. */
     internal var pendingArtworkOnly = false
+
+    // ---------------------------------------------------------------- packages  (functions in Packages.kt)
+    internal var pendingDebDevice: Pair<UsbDevice, PackageState>? = null
+    internal val pickDeb = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val (device, state) = pendingDebDevice ?: return@registerForActivityResult
+        pendingDebDevice = null
+        if (uri == null) return@registerForActivityResult
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) c.getString(0) else null
+            }
+        }.getOrNull() ?: "package.deb"
+        val bytes = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrNull()
+        if (bytes == null) log("Couldn't read $name.") else confirmPackage(device, state, name, bytes)
+    }
 
     // ---------------------------------------------------------------- clean up  (functions in CleanUp.kt)
     /** A leftover on the device: name and size. */

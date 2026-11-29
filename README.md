@@ -61,6 +61,9 @@ iTunes and iBooks are trademarks of Apple Inc.
   files under temporary names first, keeps the current ones as .backup, then swaps them in
 - **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
   to free space on the device (identical covers are compressed once)
+- **Install Packages** (jailbroken, AFC2, Cydia): installs AppSync Unified (bundled, the official 116.0
+  rootful package) or any Cydia `.deb` from the phone, by copying it into Cydia's AutoInstall folder and
+  restarting. Warns about conflicts, missing dependencies and rootless packages first
 - **Root certificates:** fixes Safari's "certificate for this server is invalid" on old iOS by installing a
   profile of current root certificates (Let's Encrypt, Google, DigiCert, Sectigo and others), over USB or
   from Safari over Wi-Fi. Also warns if the device's date is wrong, which causes the same error.
@@ -129,6 +132,9 @@ Android's USB Host API:
 | `personal/` | AddressBook → vCard, Notes → HTML/text, Safari `Bookmarks.db` → bookmark HTML, Calendar → .ics, `sms.db` → HTML |
 | `util/CgbiPng` | Converts Apple's "CgBI" iPhone PNGs to standard PNGs |
 
+AppSync Unified (bundled in `assets/appsync/`) is by Karen/あけみ and Linus Yang, GPLv3, unmodified from
+[akemin-dayo/AppSync](https://github.com/akemin-dayo/AppSync); see `assets/appsync/NOTICE.txt`.
+
 The protocol details come from the excellent [libimobiledevice](https://libimobiledevice.org) project's
 documentation and source. No code was copied.
 
@@ -188,6 +194,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
 | Certificates over Wi-Fi | ✅ | Installed from Safari |
+| Install Packages (AppSync Unified) | — | |
 | Save activity log | ✅ | |
 | Stop button and progress | ✅ | |
 

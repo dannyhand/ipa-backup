@@ -1,0 +1,10 @@
+AppSync Unified 116.0 (ai.akemi.appsyncunified, iphoneos-arm)
+by Karen/あけみ and Linus Yang — https://github.com/akemin-dayo/AppSync
+
+The official, unmodified release package, built from commit
+235aca6cddfbdc9fa87fcb5b2aec2df37ed6d65a. Licensed under the GNU General Public
+License v3: https://www.gnu.org/licenses/gpl-3.0.html
+Source code: https://github.com/akemin-dayo/AppSync/tree/235aca6cddfbdc9fa87fcb5b2aec2df37ed6d65a
+
+IPA Backup only copies this package to the device for Cydia to install; it is not
+part of IPA Backup's own (MIT-licensed) code.
