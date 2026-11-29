@@ -45,6 +45,10 @@ iTunes and iBooks are trademarks of Apple Inc.
   <img src="docs/screenshots/dark-mode.png" alt="Dark mode" width="30%">
 </p>
 
+## Download
+
+Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/releases)
+
 ## Features
 
 - **Back up apps as `.ipa` files** to `Download/IPA Backup/`, one at a time or all at once
