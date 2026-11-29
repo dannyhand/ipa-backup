@@ -154,6 +154,10 @@ internal fun MainActivity.saveBytes(name: String, sub: String, bytes: ByteArray)
 
 internal fun MainActivity.today() = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
+/** Date-time for file names, as in log files: "log-2026-11-28-20-14-07.txt". */
+internal fun fileStamp(date: java.util.Date = java.util.Date()) =
+    java.text.SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", java.util.Locale.US).format(date)
+
 internal fun MainActivity.monoText(text: String) = TextView(this).apply {
     val pad = (16 * resources.displayMetrics.density).toInt()
     setPadding(pad, pad / 2, pad, pad / 2)
@@ -202,7 +206,7 @@ internal fun MainActivity.showReport(report: String, owner: String) {
         .setTitle("Device info")
         .setView(android.widget.ScrollView(this).apply { addView(monoText(report)) })
         .setPositiveButton("Save") { _, _ ->
-            runCatching { saveBytes(IpaSaver.clean("Device report ($owner) ${today()}") + ".txt", PERSONAL_SUBFOLDER, report.toByteArray()) }
+            runCatching { saveBytes(IpaSaver.clean("Device report ($owner)-${fileStamp()}") + ".txt", PERSONAL_SUBFOLDER, report.toByteArray()) }
                 .onSuccess { log("Saved $it") }.onFailure { log("Save FAILED: ${it.message}") }
         }
         .setNeutralButton("Copy") { _, _ ->
@@ -304,8 +308,7 @@ internal fun MainActivity.showSyslog(device: UsbDevice) {
         dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
             val lines = synchronized(all) { all.joinToString("\n") }
             runCatching {
-                saveBytes("System log (${ui.device?.substringBefore(" ·") ?: "device"}) " +
-                    java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.US).format(java.util.Date()) + ".txt",
+                saveBytes("System log (${ui.device?.substringBefore(" ·") ?: "device"})-${fileStamp()}.txt",
                     PERSONAL_SUBFOLDER, (lines + "\n").toByteArray())
             }.onSuccess { Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show(); log("Saved $it") }
                 .onFailure { log("Save FAILED: ${it.message}") }
@@ -409,7 +412,7 @@ internal fun MainActivity.saveLayout(device: UsbDevice) {
     runOnDevice(device) { mux, lockdown ->
         val state = withService(mux, lockdown, SpringBoardServices.SERVICE) { SpringBoardServices(it).iconState() }
         val (pages, folders, apps) = HomeScreen.counts(state)
-        val base = IpaSaver.clean("Home Screen (${lockdown.deviceName}) ${today()}")
+        val base = IpaSaver.clean("Home Screen (${lockdown.deviceName})-${fileStamp()}")
         val where = saveBytes("$base.plist", PERSONAL_SUBFOLDER, Plist.toXml(state).toByteArray())
         saveBytes("$base.txt", PERSONAL_SUBFOLDER, HomeScreen.summary(state).toByteArray())
         log("Saved $where (and a .txt outline): $pages pages, $folders folders, $apps icons.")
@@ -464,7 +467,7 @@ internal fun MainActivity.saveWallpapers(device: UsbDevice) {
                     val img = CpBitmap.decode(bytes) ?: throw IOException("unrecognized .cpbitmap (${bytes.size} bytes)")
                     val bmp = android.graphics.Bitmap.createBitmap(img.argb, img.width, img.height, android.graphics.Bitmap.Config.ARGB_8888)
                     val png = java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-                    log("Saved " + saveBytes("$label ($owner).png", PHOTOS_SUBFOLDER, png) + " (${img.width}×${img.height})")
+                    log("Saved " + saveBytes("$label ($owner)-${fileStamp()}.png", PHOTOS_SUBFOLDER, png) + " (${img.width}×${img.height})")
                     saved++
                 } catch (e: AfcException) {
                     if (file == "LockBackground") log("No iOS lock screen wallpaper file (the default one isn't stored as a file).")
@@ -477,7 +480,7 @@ internal fun MainActivity.saveWallpapers(device: UsbDevice) {
             runCatching {
                 withService(mux, lockdown, SpringBoardServices.SERVICE) { SpringBoardServices(it).homeWallpaperPng() }
             }.getOrNull()?.let { png ->
-                log("Saved " + saveBytes("Home Screen Wallpaper ($owner).png", PHOTOS_SUBFOLDER, (if (CgbiPng.isCgbi(png)) CgbiPng.toStandard(png) ?: png else png)))
+                log("Saved " + saveBytes("Home Screen Wallpaper ($owner)-${fileStamp()}.png", PHOTOS_SUBFOLDER, (if (CgbiPng.isCgbi(png)) CgbiPng.toStandard(png) ?: png else png)))
                 saved++
             }
         }
@@ -506,7 +509,7 @@ internal fun MainActivity.saveWinterBoardWallpapers(afc: AfcClient, owner: Strin
         try {
             if (WinterBoard.isAnimatedPage(file)) {
                 // An HTML wallpaper loads pictures and scripts from its theme, so keep the whole theme together.
-                val t = IpaSaver(this).create(IpaSaver.clean("${kind.label} (WinterBoard, $theme)") + ".zip", PHOTOS_SUBFOLDER)
+                val t = IpaSaver(this).create(IpaSaver.clean("${kind.label} (WinterBoard, $theme)-${fileStamp()}") + ".zip", PHOTOS_SUBFOLDER)
                 try {
                     val zos = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(t.stream, 1 shl 16))
                     val z = AfcZipper(afc, zos)
@@ -519,7 +522,7 @@ internal fun MainActivity.saveWinterBoardWallpapers(afc: AfcClient, owner: Strin
                 val bytes = java.io.ByteArrayOutputStream().also { afc.copyFile("$dir/$file", it) }.toByteArray()
                 val ext = file.substringAfterLast('.').lowercase()
                 val out = if (ext == "png" && CgbiPng.isCgbi(bytes)) CgbiPng.toStandard(bytes) ?: bytes else bytes
-                log("Saved " + saveBytes(IpaSaver.clean("${kind.label} (WinterBoard, $theme)") + ".$ext", PHOTOS_SUBFOLDER, out) + " ($file)")
+                log("Saved " + saveBytes(IpaSaver.clean("${kind.label} (WinterBoard, $theme)-${fileStamp()}") + ".$ext", PHOTOS_SUBFOLDER, out) + " ($file)")
             }
             saved++
         } catch (e: Exception) {

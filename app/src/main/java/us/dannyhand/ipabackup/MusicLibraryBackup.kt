@@ -239,7 +239,7 @@ internal fun MainActivity.exportLibrarySample(device: UsbDevice) {
     runOnDevice(device) { mux, lockdown ->
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val file = copySqlite(AfcClient(s), "$LIB_DIR/MediaLibrary.sqlitedb", "libsample") ?: throw IOException("Can't read MediaLibrary.sqlitedb")
-            val t = IpaSaver(this).create(IpaSaver.clean("Library sample (${lockdown.deviceName}) ${today()}") + ".sql.gz", MUSICLIB_SUBFOLDER)
+            val t = IpaSaver(this).create(IpaSaver.clean("Library sample (${lockdown.deviceName})-${fileStamp()}") + ".sql.gz", MUSICLIB_SUBFOLDER)
             try {
                 val gz = java.util.zip.GZIPOutputStream(t.stream)
                 val w = gz.bufferedWriter()
@@ -257,7 +257,7 @@ internal fun MainActivity.exportLibrarySample(device: UsbDevice) {
             // The ringtone list too (a small plist), for adding ringtones.
             val afc = AfcClient(s)
             runCatching { java.io.ByteArrayOutputStream().also { afc.copyFile(MusicLibrary.RINGTONES_PLIST, it) }.toByteArray() }.getOrNull()?.let { tones ->
-                runCatching { saveBytes(IpaSaver.clean("Ringtones (${lockdown.deviceName}) ${today()}") + ".plist", MUSICLIB_SUBFOLDER, tones) }
+                runCatching { saveBytes(IpaSaver.clean("Ringtones (${lockdown.deviceName})-${fileStamp()}") + ".plist", MUSICLIB_SUBFOLDER, tones) }
                     .onSuccess { log("Saved $it ✓") }
             } ?: log("(no Ringtones.plist on the device)")
             log("Send me the file(s) above.")
@@ -267,8 +267,8 @@ internal fun MainActivity.exportLibrarySample(device: UsbDevice) {
 
 /** Zips the library folder (and artwork) to the phone. Returns where it was saved. */
 internal fun MainActivity.zipMusicLibrary(afc: AfcClient, owner: String, artwork: Boolean, label: String): String {
-    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
-    val t = IpaSaver(this).create(IpaSaver.clean("Music Library$label ($owner) $stamp") + ".zip", MUSICLIB_SUBFOLDER)
+    val stamp = fileStamp()
+    val t = IpaSaver(this).create(IpaSaver.clean("Music Library$label ($owner)-$stamp") + ".zip", MUSICLIB_SUBFOLDER)
     try {
         val zos = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(t.stream, 1 shl 16))
         val z = AfcZipper(afc, zos)

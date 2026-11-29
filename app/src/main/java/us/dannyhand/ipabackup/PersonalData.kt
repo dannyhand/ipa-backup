@@ -190,7 +190,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
         stream.use {
             val afc = AfcClient(stream)
             val saver = IpaSaver(this)
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val stamp = fileStamp()
             val owner = lockdown.deviceName
 
             fun saveText(name: String, text: String): String {
@@ -208,7 +208,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
             if (doContacts) try {
                 val db = copySqlite(afc, AddressBook.DB_PATH, "contacts") ?: throw IOException("AddressBook.sqlitedb not found")
                 val list = withSqlite(db) { AddressBook(it).load() }
-                val where = saveText("Contacts ($owner) $stamp.vcf", VCard.write(list))
+                val where = saveText("Contacts ($owner)-$stamp.vcf", VCard.write(list))
                 log("Contacts: ${list.size} saved to $where")
             } catch (e: Exception) {
                 log("Contacts FAILED: ${e.message}")
@@ -218,9 +218,9 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
                 val db = copySqlite(afc, NotesDb.DB_PATH, "notes") ?: throw IOException("notes.sqlite not found")
                 val list = withSqlite(db) { NotesDb(it).load() }
                 val df = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
-                val where = saveText("Notes ($owner) $stamp.html", NotesExport.html(list, owner, df))
+                val where = saveText("Notes ($owner)-$stamp.html", NotesExport.html(list, owner, df))
                 // Plus one .txt per note, for search or import elsewhere.
-                val t = saver.create("Notes ($owner) $stamp (text).zip", PERSONAL_SUBFOLDER)
+                val t = saver.create("Notes text ($owner)-$stamp.zip", PERSONAL_SUBFOLDER)
                 try {
                     val zos = java.util.zip.ZipOutputStream(t.stream)
                     val used = HashSet<String>()
@@ -246,7 +246,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
             if (doBookmarks) try {
                 val db = copySqlite(afc, SafariBookmarks.DB_PATH, "bookmarks") ?: throw IOException("Bookmarks.db not found")
                 val root = withSqlite(db) { SafariBookmarks(it).load() }
-                val where = saveText("Safari Bookmarks ($owner) $stamp.html", BookmarksHtml.write(root))
+                val where = saveText("Safari Bookmarks ($owner)-$stamp.html", BookmarksHtml.write(root))
                 log("Safari bookmarks: ${root.count()} saved to $where")
             } catch (e: Exception) {
                 log("Safari bookmarks FAILED: ${e.message}")
@@ -258,7 +258,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
                 if (cals.isEmpty()) log("Calendars: no events found.")
                 val used = HashSet<String>()
                 for (cal in cals) {
-                    val name = MusicLibrary.uniqueName(IpaSaver.clean("Calendar - ${cal.title} ($owner) $stamp").take(150) + ".ics", used)
+                    val name = MusicLibrary.uniqueName(IpaSaver.clean("Calendar - ${cal.title} ($owner)-$stamp").take(150) + ".ics", used)
                     saveText(name, Ics.write(cal, owner))
                     log("Calendar \"${cal.title}\": ${cal.events.size} events saved")
                 }
@@ -271,7 +271,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
                 val bytes = java.io.ByteArrayOutputStream().also { afc.copyFile(SafariHistory.PATH, it) }.toByteArray()
                 val visits = SafariHistory.parse(Plist.parse(bytes))
                 if (visits.isEmpty()) log("Safari history: empty.") else {
-                    val where = saveText("Safari History ($owner) $stamp.html", SafariHistory.html(owner, visits, df))
+                    val where = saveText("Safari History ($owner)-$stamp.html", SafariHistory.html(owner, visits, df))
                     log("Safari history: ${visits.size} pages saved to $where")
                 }
             } catch (e: AfcException) {
@@ -287,7 +287,7 @@ internal fun MainActivity.runPersonalExport(device: UsbDevice, doContacts: Boole
                     val contactsList = runCatching {
                         copySqlite(afc, AddressBook.DB_PATH, "contacts")?.let { withSqlite(it) { AddressBook(it).load() } }
                     }.getOrNull().orEmpty()
-                    val where = saveText("Call History ($owner) $stamp.html", CallHistoryHtml.html(owner, list, ContactNames(contactsList), df))
+                    val where = saveText("Call History ($owner)-$stamp.html", CallHistoryHtml.html(owner, list, ContactNames(contactsList), df))
                     log("Call history: ${list.size} calls saved to $where")
                 }
             } catch (e: Exception) {
@@ -339,7 +339,7 @@ internal fun MainActivity.runMessagesExport(device: UsbDevice, includeAttachment
             val afc = AfcClient(stream)
             val saver = IpaSaver(this)
             val owner = lockdown.deviceName
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val stamp = fileStamp()
 
             val db = copySqlite(afc, MessagesDb.DB_PATH, "sms") ?: run { log("No messages database on the iPod."); return@runOnDevice }
             val chats = try {
@@ -369,7 +369,7 @@ internal fun MainActivity.runMessagesExport(device: UsbDevice, includeAttachment
                     append(MessagesHtml.conversation(c, names, dayFmt, timeFmt) { null })
                 }
             }
-            val t = saver.create("Messages ($owner) $stamp.html", PERSONAL_SUBFOLDER)
+            val t = saver.create("Messages ($owner)-$stamp.html", PERSONAL_SUBFOLDER)
             try {
                 t.stream.write(MessagesHtml.page("Messages from $owner", single).toByteArray(Charsets.UTF_8))
                 t.commit()
@@ -386,7 +386,7 @@ internal fun MainActivity.runMessagesExport(device: UsbDevice, includeAttachment
             keepScreenOn(true)
             setStopButtonVisible(true)
             afc.cancelCheck = { checkStopNow() }
-            val z = saver.create("Messages ($owner) $stamp.zip", PERSONAL_SUBFOLDER)
+            val z = saver.create("Messages ($owner)-$stamp.zip", PERSONAL_SUBFOLDER)
             try {
                 val zos = java.util.zip.ZipOutputStream(z.stream)
                 val tmp = java.io.File(cacheDir, "attachment.tmp")
@@ -462,7 +462,7 @@ internal fun MainActivity.exportCydia(device: UsbDevice) {
                 .filter { it.endsWith(".list") }.map { "${Dpkg.SOURCES_DIR}/$it" } + Dpkg.SOURCES_FILE)
                 .flatMap { p -> runCatching { Dpkg.parseSources(read(p)) }.getOrDefault(emptyList()) }.distinct()
             val owner = lockdown.deviceName
-            val base = IpaSaver.clean("Cydia Packages ($owner) ${today()}")
+            val base = IpaSaver.clean("Cydia Packages ($owner)-${fileStamp()}")
             val where = saveBytes("$base.html", PERSONAL_SUBFOLDER, Dpkg.html(owner, packages, sources, today()).toByteArray())
             saveBytes("$base.txt", PERSONAL_SUBFOLDER, Dpkg.text(packages, sources).toByteArray())
             log("${packages.count { !Dpkg.isSystem(it) }} tweaks and apps, ${packages.count(Dpkg::isSystem)} system packages, " +

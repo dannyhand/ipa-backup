@@ -28,11 +28,11 @@ object VoiceMemos {
         val label: String?,
         val size: Long,
     ) {
-        /** e.g. "2013-06-01 12.30.05 - Interview.m4a" (sortable, no ':' for Windows). */
+        /** e.g. "Interview-2013-06-01-12-30-05.m4a" or "Voice Memo-…" (the recording's date, like the app's other files). */
         fun saveName(): String {
-            val d = SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.US).format(Date(dateMs))
+            val d = SimpleDateFormat("yyyy-MM-dd-HH-mm-ss", Locale.US).format(Date(dateMs))
             val l = label?.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")?.trim()?.takeIf { it.isNotEmpty() && it != "Memo" }
-            return "$d${l?.let { " - $it" } ?: ""}.${fileName.substringAfterLast('.', "m4a").lowercase()}"
+            return "${l ?: "Voice Memo"}-$d.${fileName.substringAfterLast('.', "m4a").lowercase()}"
         }
     }
 

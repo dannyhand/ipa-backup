@@ -162,8 +162,8 @@ internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long?) {
 
 /** Zips both artwork folders (no library database) to the phone. Returns where it was saved. */
 internal fun MainActivity.zipArtwork(afc: AfcClient, owner: String, label: String): String {
-    val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
-    val t = IpaSaver(this).create(IpaSaver.clean("Artwork$label ($owner) $stamp") + ".zip", MUSICLIB_SUBFOLDER)
+    val stamp = fileStamp()
+    val t = IpaSaver(this).create(IpaSaver.clean("Artwork$label ($owner)-$stamp") + ".zip", MUSICLIB_SUBFOLDER)
     try {
         val zos = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(t.stream, 1 shl 16))
         // Cover images are already JPEG-compressed, so heavy deflating would only cost time.
@@ -335,8 +335,8 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             val todo = if (limit != null) big.take(limit) else big
             log("$seen covers; ${big.size} over ${ARTWORK_MAX_BYTES / 1024} KB (${humanSize(big.sumOf { it.second })}).")
             if (todo.isEmpty()) return@withService
-            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
-            val testFolder = "$MUSICLIB_SUBFOLDER/Artwork compress test $stamp"
+            val stamp = fileStamp()
+            val testFolder = "$MUSICLIB_SUBFOLDER/Artwork compress test-$stamp"
             var before = 0L
             var after = 0L
             val replacements = ArrayList<Pair<String, ByteArray>>()

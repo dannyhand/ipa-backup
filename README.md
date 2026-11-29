@@ -194,7 +194,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
 | Certificates over Wi-Fi | ✅ | Installed from Safari |
-| Install Packages (AppSync Unified) | — | |
+| Install Packages | ✅ | AppSync Unified (bundled) and a .deb from the phone (Clutch) |
 | Save activity log | ✅ | |
 | Stop button and progress | ✅ | |
 

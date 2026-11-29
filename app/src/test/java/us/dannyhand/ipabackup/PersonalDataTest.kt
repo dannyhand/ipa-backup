@@ -119,8 +119,8 @@ class PersonalDataTest {
         val tz = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-            assertEquals("2013-06-02 12.00.00 - Interview.m4a", memos[0].saveName())
-            assertEquals("2013-06-01 12.00.00 - Band practice.m4a", memos[1].saveName())
+            assertEquals("Interview-2013-06-02-12-00-00.m4a", memos[0].saveName())
+            assertEquals("Band practice-2013-06-01-12-00-00.m4a", memos[1].saveName())
             assertEquals(12.5, memos[1].durationSec!!, 0.001)
         } finally {
             TimeZone.setDefault(tz)
