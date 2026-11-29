@@ -18,7 +18,7 @@ Lists/History, Call/FaceTime History, and a Cydia Installed Package List.
 **Backup** and **restore** Music Library Database files and Album Artwork. Option to **compress** your 
 Album Art, bringing any jpg to 75KB or lower (huge space saver).
 
-Includes a **File Browser** to view, copy, move, rename, delete, or copy to your Android device any file
+Includes a **File Browser** to view, copy, move, rename, delete, or copy to/from your Android device any file
 (if jailbroken), or any file that a PC could see otherwise.
 
 **Install** modern Certificates to make web browsers somewhat usable.
