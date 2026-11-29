@@ -62,18 +62,43 @@ internal fun MainActivity.showPackagesMenu(device: UsbDevice, s: PackageState) {
         return
     }
     val asu = s.installed[APPSYNC_ID]
+    val bundled = "116.0"
+    val asuLabel = when {
+        asu == null -> "Install AppSync Unified $bundled"
+        versionOk(asu.version, ">>", bundled) -> "Install AppSync Unified $bundled (older than the installed ${asu.version})"
+        else -> "Reinstall AppSync Unified $bundled (installed: ${asu.version})"
+    }
     val actions = listOf(
-        (if (asu != null) "Reinstall AppSync Unified 116.0 (installed: ${asu.version})" else "Install AppSync Unified 116.0") to {
+        asuLabel to {
             val bytes = assets.open(APPSYNC_ASSET).use { it.readBytes() }
-            confirmPackage(device, s, "ai.akemi.appsyncunified_116.0_iphoneos-arm.deb", bytes)
+            confirmPackage(device, s, "ai.akemi.appsyncunified_${bundled}_iphoneos-arm.deb", bytes)
         },
         "Install a .deb from this phone…" to { pendingDebDevice = device to s; pickDeb.launch(arrayOf("application/vnd.debian.binary-package", "application/octet-stream", "*/*")) },
     )
-    MaterialAlertDialogBuilder(this)
+    // A message and a list can't share an AlertDialog (the message hides the list), so this is a custom view.
+    val pad = (24 * resources.displayMetrics.density).toInt()
+    lateinit var dialog: androidx.appcompat.app.AlertDialog
+    val body = android.widget.LinearLayout(this).apply {
+        orientation = android.widget.LinearLayout.VERTICAL
+        setPadding(pad, pad / 3, pad, 0)
+        addView(android.widget.TextView(this@showPackagesMenu).apply {
+            textSize = 14f
+            text = "Packages are copied to Cydia's AutoInstall folder and installed when the device restarts." +
+                (if (asu != null) "\n\nInstalled now: AppSync Unified ${asu.version}." else "") +
+                (if (s.pending.isNotEmpty()) "\n\nAlready waiting for a restart: ${s.pending.joinToString()}" else "")
+            setPadding(0, 0, 0, pad / 3)
+        })
+        for ((label, action) in actions) addView(com.google.android.material.button.MaterialButton(
+            this@showPackagesMenu, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            text = label
+            isAllCaps = false
+            gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+            setOnClickListener { dialog.dismiss(); action() }
+        })
+    }
+    dialog = MaterialAlertDialogBuilder(this)
         .setTitle("Install Packages")
-        .setMessage("Packages are copied to Cydia's AutoInstall folder and installed when the device restarts." +
-            (if (s.pending.isNotEmpty()) "\n\nAlready waiting for a restart: ${s.pending.joinToString()}" else ""))
-        .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+        .setView(body)
         .setNegativeButton("Close", null)
         .show()
 }
@@ -92,6 +117,9 @@ internal fun MainActivity.confirmPackage(device: UsbDevice, s: PackageState, fil
     val arch = info["Architecture"]
     if (arch == "iphoneos-arm64") warnings += "This is a rootless (iphoneos-arm64) package for iOS 15+ jailbreaks; it won't install with Cydia on this device."
     else if (arch != null && arch != "iphoneos-arm" && arch != "all") warnings += "Architecture \"$arch\" isn't for iOS devices."
+    s.installed[id]?.let { cur ->
+        if (versionOk(cur.version, ">>", version)) warnings += "Version ${cur.version} is installed now, which is newer; this replaces it with $version."
+    }
     val conflicts = DebInfo.ids(info["Conflicts"]).filter { it in s.installed && it != id }
     if (conflicts.isNotEmpty()) warnings += "Conflicts with installed ${conflicts.joinToString { s.installed[it]!!.name }}: remove ${if (conflicts.size == 1) "it" else "them"} in Cydia first, or the install fails."
     // Depends: each comma group needs one alternative installed. "firmware" is a virtual package for the iOS version.
@@ -116,7 +144,7 @@ internal fun MainActivity.confirmPackage(device: UsbDevice, s: PackageState, fil
 
 /** Compares dotted version numbers for a firmware (iOS version) dependency. */
 internal fun versionOk(have: String, op: String, want: String): Boolean {
-    fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
+    fun parts(v: String) = v.split(Regex("[^0-9]+")).filter { it.isNotEmpty() }.map { it.toIntOrNull() ?: 0 }
     val a = parts(have); val b = parts(want)
     var c = 0
     for (i in 0 until maxOf(a.size, b.size)) { c = (a.getOrElse(i) { 0 }).compareTo(b.getOrElse(i) { 0 }); if (c != 0) break }
