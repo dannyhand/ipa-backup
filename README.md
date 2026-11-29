@@ -183,7 +183,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Files: upload, rename, copy, move, delete | ✅ | |
 | Music library: back up and restore | ✅ | With and without artwork |
 | Album art: back up only | ✅ | |
-| Album art: restore only | — | |
+| Album art: restore only | ✅ | 10,814 files; the current artwork can be backed up first |
 | Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
