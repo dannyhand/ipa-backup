@@ -153,12 +153,12 @@ internal fun MainActivity.isDeviceConnected() =
  * signature (made by iTunes) is valid, and that can't be made here (tested on the device, Nov 2026).
  * The code stays for a future route, e.g. handing the files to an on-device importer.
  */
-internal const val ADDING_MEDIA_ENABLED = false
+internal const val ADDING_MEDIA_ENABLED = true
 
 internal fun MainActivity.startMedia(view: MediaView) {
     if (busy) { log("Busy, please wait for the current operation to finish."); return }
     // Without a device the menu only had the Add items, which are hidden for now (see ADDING_MEDIA_ENABLED).
-    if (ADDING_MEDIA_ENABLED && !isDeviceConnected()) showMediaMenu(null, view) else withDevice { showMediaMenu(it, view) }
+    if (ADDING_MEDIA_ENABLED && view == MediaView.MUSIC && !isDeviceConnected()) showMediaMenu(null, view) else withDevice { showMediaMenu(it, view) }
 }
 
 internal fun MainActivity.launchSongPicker(device: UsbDevice?, kind: SongImport.AddKind = SongImport.AddKind.MUSIC) {
@@ -395,24 +395,22 @@ private fun MainActivity.confirmAddSongs(device: UsbDevice, songs: List<StagedSo
         text = "Back up the music library first (recommended)"
         isChecked = true
     }
-    val restart = MaterialCheckBox(this).apply { text = "Restart the device afterwards (so Music sees them)"; isChecked = true }
+
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(pad, pad / 2, pad, 0)
         addView(TextView(this@confirmAddSongs).apply {
             textSize = 14f
-            text = "Adds ${songs.size} song${if (songs.size == 1) "" else "s"} (${humanSize(songs.sumOf { it.file.length() })}) to the device's Music library: " +
-                "copies the files into iTunes_Control/Music and writes them into MediaLibrary.sqlitedb the way iTunes does.\n\n" +
-                "This is new and only tested on a copy of a real library so far. Start with one or two songs. If anything goes wrong, " +
-                "Library › Music Library › Restore puts the library back from the backup.\n\nClose the Music app on the device first."
+            text = "Adds ${songs.size} song${if (songs.size == 1) "" else "s"} (${humanSize(songs.sumOf { it.file.length() })}) to the device's Music library " +
+                "through its own sync service, the way iTunes does: the device imports them itself.\n\n" +
+                "This is experimental. Start with one song. If anything goes wrong, Library › Music Library › Restore puts the library back from the backup."
         })
         addView(backup)
-        addView(restart)
     }
     MaterialAlertDialogBuilder(this)
         .setTitle("Add to the Music library?")
         .setView(android.widget.ScrollView(this).apply { addView(body) })
-        .setPositiveButton("Add") { _, _ -> runAddSongs(device, songs, backup.isChecked, restart.isChecked) }
+        .setPositiveButton("Add") { _, _ -> runAddSongsSync(device, songs, backup.isChecked) }
         .setNegativeButton("Cancel", null)
         .show()
 }

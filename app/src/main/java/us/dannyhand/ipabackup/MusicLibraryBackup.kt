@@ -201,7 +201,7 @@ internal fun MainActivity.showMusicLibraryDialog(device: UsbDevice, found: List<
         addView(art)
         if (found.any { it.startsWith("MediaLibrary") }) 
         
-        if (ADDING_MEDIA_ENABLED && found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
+        if (false && found.any { it.startsWith("MediaLibrary") }) addView(com.google.android.material.button.MaterialButton(
             this@showMusicLibraryDialog, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = "Playback test (for development)"
             setOnClickListener {
