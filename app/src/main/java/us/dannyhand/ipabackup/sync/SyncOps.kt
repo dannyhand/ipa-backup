@@ -45,6 +45,40 @@ object SyncOps {
         val sampleRate: Int,
     )
 
+    /**
+     * How the device should describe a song file, from its tags, or null if it can't be sent this way: only
+     * MP3, AAC and Apple Lossless with a known length. Text tags are trimmed; empty ones are left out.
+     */
+    fun trackFrom(info: us.dannyhand.ipabackup.util.AudioInfo.Info, fallbackTitle: String, pid: Long): Track? {
+        if (info.durationMs <= 0) return null
+        val rate = if (info.sampleRate in 8_000..192_000) info.sampleRate else 44_100
+        val (format, kind) = when (info.format) {
+            us.dannyhand.ipabackup.util.AudioInfo.Format.MP3 ->
+                (if (rate >= 32_000) 301 else if (rate >= 16_000) 302 else 303) to "MPEG audio file"
+            us.dannyhand.ipabackup.util.AudioInfo.Format.AAC -> 502 to "AAC audio file"
+            us.dannyhand.ipabackup.util.AudioInfo.Format.ALAC -> 601 to "Apple Lossless audio file"
+            else -> return null
+        }
+        fun clean(s: String?) = s?.replace(Regex("[\\u0000-\\u001F\\u007F]"), " ")?.trim()?.takeIf { it.isNotEmpty() }
+        return Track(
+            pid = pid,
+            title = clean(info.title) ?: clean(fallbackTitle) ?: "Untitled",
+            artist = clean(info.artist) ?: clean(info.albumArtist),
+            album = clean(info.album),
+            albumArtist = clean(info.albumArtist),
+            composer = clean(info.composer),
+            genre = clean(info.genre),
+            trackNumber = info.track.coerceIn(0, 9999), trackCount = info.trackCount.coerceIn(0, 9999),
+            discNumber = info.disc.coerceIn(0, 999), discCount = info.discCount.coerceIn(0, 999),
+            year = info.year.takeIf { it in 1000..9999 } ?: 0,
+            durationMs = info.durationMs,
+            audioFormat = format,
+            kind = kind,
+            bitRateKbps = info.bitrateKbps.coerceIn(0, 100_000),
+            sampleRate = rate,
+        )
+    }
+
     /** Repeats the device's own database identity; always the first operation. */
     fun updateDbInfo(dbPid: Long, primaryContainerPid: Long) = linkedMapOf(
         "operation" to "update_db_info",

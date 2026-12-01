@@ -5,7 +5,6 @@ import us.dannyhand.ipabackup.afc.AfcClient
 import us.dannyhand.ipabackup.sync.Atc
 import us.dannyhand.ipabackup.sync.Grappa
 import us.dannyhand.ipabackup.sync.SyncOps
-import us.dannyhand.ipabackup.util.AudioInfo
 import java.io.IOException
 import java.util.Date
 
@@ -84,30 +83,37 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
             }
             val uploads = songs.mapNotNull { st ->
                 val info = st.candidate.info
-                val desc = describe(st, info)
-                if (desc == null) { log("  skipped ${st.candidate.title}: unsupported format or no length"); return@mapNotNull null }
                 var pid: Long
                 do { pid = rnd.nextLong() and Long.MAX_VALUE } while (pid == 0L || pid in usedPids)
+                val track = info?.let { SyncOps.trackFrom(it, st.candidate.title, pid) }
+                if (info == null || track == null) {
+                    log("  skipped ${st.candidate.title}: only MP3, AAC and Apple Lossless with a readable length can be added this way")
+                    return@mapNotNull null
+                }
                 usedPids += pid
-                Upload(st, desc(pid), st.candidate.ext.lowercase().let { if (it == "aif") "aiff" else it })
+                // The extension follows what the file really is, not what it was called (an MP3 named .m4a, say).
+                Upload(st, track, info.format.ext)
             }
             if (uploads.isEmpty()) { log("Nothing to add."); return@withService }
-            runCatching { afc.makeDir("/Airlock") }
-            runCatching { afc.makeDir(SyncOps.AIRLOCK) }
-            log("Copying ${uploads.size} song file(s) to the device…")
-            for ((i, u) in uploads.withIndex()) {
-                progress(i.toLong(), uploads.size.toLong(), "Copying")
-                u.song.file.inputStream().use { afc.writeFile(u.staged, it, u.song.file.length()) }
-                log("  ${u.track.artist ?: "Unknown Artist"} - ${u.track.title} ✓")
-            }
-
             var finished = false
+            var staged = emptyList<String>()   // operation files, removed unless the device took them
+            var metadataSent = false
             try {
+                runCatching { afc.makeDir("/Airlock") }
+                runCatching { afc.makeDir(SyncOps.AIRLOCK) }
+                log("Copying ${uploads.size} song file(s) to the device…")
+                for ((i, u) in uploads.withIndex()) {
+                    progress(i.toLong(), uploads.size.toLong(), "Copying")
+                    u.song.file.inputStream().use { afc.writeFile(u.staged, it, u.song.file.length()) }
+                    log("  ${u.track.artist ?: "Unknown Artist"} - ${u.track.title} ✓")
+                }
                 withService(mux, lockdown, Atc.SERVICE) { conn ->
                     val atc = Atc(conn) { if (debugSync) log("  $it") }
                     log("Starting the sync…")
                     atc.handshake()
+                    AfcClient.checkStop()
                     val ready = atc.requestSync(libraryId, "IPA Backup (${android.os.Build.MODEL})", anchor)
+                    AfcClient.checkStop()
                     if (ready.anchor.trim() != anchor) throw IOException(
                         "The device's library changed while preparing (anchor ${ready.anchor}, expected $anchor); try again.")
                     val signer = Grappa.Signer(ready.grappa)
@@ -122,11 +128,16 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                         val bytes = SyncOps.operationFile(revision, chunk, now)
                         val path = "${SyncOps.STAGING_DIR}/$name"
                         afc.writeFile(path, bytes.inputStream(), bytes.size.toLong())
+                        staged = staged + path + "$path.cig"
                         val cig = signer.sign(bytes)
                         afc.writeFile("$path.cig", cig.inputStream(), cig.size.toLong())
                     }
                     log("Sent ${uploads.size} song(s) for import; the device imports them now…")
+                    AfcClient.checkStop() // the last point where stopping leaves the library untouched
+                    // From here the device has the songs' entries and waits for their files, so Stop waits for the end.
+                    AfcClient.unstoppable {
                     atc.finishedMetadata(revision.toString())
+                    metadataSent = true
 
                     val byAsset = uploads.associateBy { it.track.pid.toString() }
                     val rng = java.util.Random()
@@ -155,10 +166,19 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                         }
                     }
                     log("Added $sent song(s) ✓ Open Music on the device to see them.")
+                    }
                 }
             } finally {
-                // Files staged for songs the device didn't ask for.
-                for (u in uploads) runCatching { afc.remove(u.staged) }
+                // Cleanup runs even after Stop (AFC requests would otherwise refuse).
+                AfcClient.unstoppable {
+                    // Files staged for songs the device didn't ask for, or left when the sync didn't finish.
+                    for (u in uploads) {
+                        runCatching { afc.remove(u.staged) }
+                        if (!finished) runCatching { afc.remove("${SyncOps.AIRLOCK}/${u.track.pid}") }
+                    }
+                    // Operation files the device was never told about would block the next sync.
+                    if (!metadataSent) for (p in staged) runCatching { afc.remove(p) }
+                }
                 if (!finished) log("The sync didn't finish. Nothing should have changed if it stopped before the import; " +
                     "Library › Music Library › Restore puts back the backup otherwise.")
             }
@@ -168,36 +188,3 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
 
 /** Log every sync message (for working out problems). */
 internal val debugSync = true
-
-/** How the device should describe a staged song, or null if it can't be sent. */
-private fun describe(st: StagedSong, info: AudioInfo.Info?): ((Long) -> SyncOps.Track)? {
-    info ?: return null
-    if (info.durationMs <= 0) return null
-    val rate = if (info.sampleRate > 0) info.sampleRate else 44_100
-    val (format, kind) = when (info.format) {
-        AudioInfo.Format.MP3 -> (if (rate >= 32_000) 301 else if (rate >= 16_000) 302 else 303) to "MPEG audio file"
-        AudioInfo.Format.AAC -> 502 to "AAC audio file"
-        AudioInfo.Format.ALAC -> 601 to "Apple Lossless audio file"
-        else -> return null
-    }
-    val c = st.candidate
-    return { pid ->
-        SyncOps.Track(
-            pid = pid,
-            title = c.title,
-            artist = info.artist ?: info.albumArtist,
-            album = info.album,
-            albumArtist = info.albumArtist,
-            composer = info.composer,
-            genre = info.genre,
-            trackNumber = info.track, trackCount = info.trackCount,
-            discNumber = info.disc, discCount = info.discCount,
-            year = info.year,
-            durationMs = info.durationMs,
-            audioFormat = format,
-            kind = kind,
-            bitRateKbps = info.bitrateKbps,
-            sampleRate = rate,
-        )
-    }
-}
