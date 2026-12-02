@@ -196,7 +196,9 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Books: add over Wi-Fi | ✅ | For a PDF, tap the page to show "Open in iBooks" |
 | Podcasts | ✅ | |
 | Synced videos, audiobooks, iTunes U, ringtones | — | None on the test device |
-| Adding songs, videos or other audio | ❌ | iOS 5+ won't play items without the per-song signature iTunes writes, which can't be made outside iTunes. Hidden in the app |
+| Adding songs | ✅ | Through the device's own sync service, so it writes the library entries itself; tested with an MP3 |
+| Adding videos or other audio | — | Not built yet |
+| Orphaned Songs (find and delete unlisted song files) | — | |
 | Contacts, Notes, Bookmarks, Calendars | ✅ | |
 | Messages | ✅ | |
 | Safari and call history | ✅ | |

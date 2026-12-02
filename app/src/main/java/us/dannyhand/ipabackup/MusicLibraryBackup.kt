@@ -150,6 +150,19 @@ import us.dannyhand.ipabackup.MainActivity.Leftover
  * Artwork is optional because it can be large: /iTunes_Control/Artwork (ArtworkDB) and
  * /iTunes_Control/iTunes/Artwork (the cover images, hundreds of MB on a big library).
  */
+/** Music Library card: Read (sizes, back up, restore) or straight to Restore, which skips the slow look at the library. */
+internal fun MainActivity.showMusicLibraryMenu(device: UsbDevice) {
+    val actions = listOf(
+        "Read (sizes, back up)" to { startMusicLibraryBackup(device) },
+        "Restore…" to { pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
+    )
+    MaterialAlertDialogBuilder(this)
+        .setTitle("Music Library")
+        .setItems(actions.map { it.first }.toTypedArray()) { _, which -> actions[which].second() }
+        .setNegativeButton("Cancel", null)
+        .show()
+}
+
 internal fun MainActivity.startMusicLibraryBackup(device: UsbDevice) {
     log("\nLooking at the music library database…")
     var found = emptyList<String>()
