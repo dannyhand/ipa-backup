@@ -755,6 +755,14 @@ class MainActivity : androidx.activity.ComponentActivity() {
     internal var pendingArtworkOnly = false
 
     // ---------------------------------------------------------------- packages  (functions in Packages.kt)
+    /** Covers: the album waiting on the image picker, and its command queue. */
+    internal var pendingCover: Pair<java.util.concurrent.LinkedBlockingQueue<CoverCmd>, CoverAlbum>? = null
+    internal val pickCoverImage = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val (cmds, album) = pendingCover ?: return@registerForActivityResult
+        pendingCover = null
+        cmds.offer(if (uri == null) CoverCmd.Show else CoverCmd.Image(album, uri))
+    }
+
     internal var pendingDebDevice: Pair<UsbDevice, PackageState>? = null
     internal val pickDeb = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val (device, state) = pendingDebDevice ?: return@registerForActivityResult
