@@ -263,12 +263,15 @@ object AudioInfo {
             val buf = ByteArray(scanLen).also { raf.seek(audioStart); raf.readFully(it) }
             var i = 0
             var frame: Frame? = null
+            // Other formats whose data could look like MPEG frames by chance.
+            if (buf.size >= 4 && String(buf, 0, 4, Charsets.ISO_8859_1) in setOf("RIFF", "FORM", "fLaC", "OggS", "MThd", "\u0089PNG")) return null
+            val wholeFile = audioStart + scanLen >= end
             while (i + 4 <= buf.size) {
                 if (buf[i] == 0xFF.toByte() && (buf[i + 1].toInt() and 0xE0) == 0xE0) {
                     frame = parseHeader(buf, i)
-                    // Make sure the next frame header is where this one says, to avoid false syncs.
-                    if (frame != null && (i + frame.length + 2 > buf.size ||
-                            (buf[i + frame.length] == 0xFF.toByte() && (buf[i + frame.length + 1].toInt() and 0xE0) == 0xE0))) break
+                    // A real stream has the next frames where each header says, with the same version and rate.
+                    // Three in a row (or a short file that ends exactly after its frames) rules out chance matches.
+                    if (frame != null && chained(buf, i, frame, wholeFile)) break
                     frame = null
                 }
                 i++
@@ -303,6 +306,21 @@ object AudioInfo {
         }
 
         private class Frame(val bitrateKbps: Int, val sampleRate: Int, val samples: Int, val length: Int, val sideInfo: Int)
+
+        private fun chained(buf: ByteArray, start: Int, first: Frame, wholeFile: Boolean): Boolean {
+            var at = start
+            var f = first
+            for (n in 1..3) {
+                at += f.length
+                if (at == buf.size) return wholeFile && n >= 2 // the file ends right after these frames
+                if (at + 4 > buf.size) return wholeFile && n >= 2
+                if (buf[at] != 0xFF.toByte() || (buf[at + 1].toInt() and 0xE0) != 0xE0) return false
+                val next = parseHeader(buf, at) ?: return false
+                if (next.sampleRate != first.sampleRate || next.samples != first.samples) return false
+                f = next
+            }
+            return true
+        }
 
         private fun parseHeader(b: ByteArray, o: Int): Frame? {
             val h = ByteBuffer.wrap(b, o, 4).int

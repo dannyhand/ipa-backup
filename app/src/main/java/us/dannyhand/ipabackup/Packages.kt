@@ -18,6 +18,9 @@ internal const val AUTOINSTALL_DIR = "/var/root/Media/Cydia/AutoInstall"
 internal const val APPSYNC_ASSET = "appsync/ai.akemi.appsyncunified_116.0_iphoneos-arm.deb"
 internal const val APPSYNC_ID = "ai.akemi.appsyncunified"
 
+/** A package that comes with the app (in assets/). */
+internal class BundledPackage(val id: String, val name: String, val version: String, val asset: String)
+
 /** What the device has, read before offering an install. */
 internal class PackageState(
     val ios: String,
@@ -61,18 +64,24 @@ internal fun MainActivity.showPackagesMenu(device: UsbDevice, s: PackageState) {
         MaterialAlertDialogBuilder(this).setTitle("Install Packages").setMessage(s.problem).setPositiveButton("OK", null).show()
         return
     }
+    // Packages bundled with the app, newest first in the menu after AppSync.
+    val bundled = listOf(
+        BundledPackage(APPSYNC_ID, "AppSync Unified", "116.0", APPSYNC_ASSET),
+        BundledPackage("mobileterminal-applesdk", "MobileTerminal", "520-2", "mobileterminal/MobileTerminal_520-2_iphoneos-arm.deb"),
+    )
     val asu = s.installed[APPSYNC_ID]
-    val bundled = "116.0"
-    val asuLabel = when {
-        asu == null -> "Install AppSync Unified $bundled"
-        versionOk(asu.version, ">>", bundled) -> "Install AppSync Unified $bundled (older than the installed ${asu.version})"
-        else -> "Reinstall AppSync Unified $bundled (installed: ${asu.version})"
-    }
-    val actions = listOf(
-        asuLabel to {
-            val bytes = assets.open(APPSYNC_ASSET).use { it.readBytes() }
-            confirmPackage(device, s, "ai.akemi.appsyncunified_${bundled}_iphoneos-arm.deb", bytes)
-        },
+    val actions = bundled.map { b ->
+        val cur = s.installed[b.id]
+        val label = when {
+            cur == null -> "Install ${b.name} ${b.version}"
+            versionOk(cur.version, ">>", b.version) -> "Install ${b.name} ${b.version} (older than the installed ${cur.version})"
+            else -> "Reinstall ${b.name} ${b.version} (installed: ${cur.version})"
+        }
+        label to {
+            val bytes = assets.open(b.asset).use { it.readBytes() }
+            confirmPackage(device, s, b.asset.substringAfterLast('/'), bytes)
+        }
+    } + listOf(
         "Install a .deb from this phone…" to { pendingDebDevice = device to s; pickDeb.launch(arrayOf("application/vnd.debian.binary-package", "application/octet-stream", "*/*")) },
     )
     // A message and a list can't share an AlertDialog (the message hides the list), so this is a custom view.
@@ -85,6 +94,7 @@ internal fun MainActivity.showPackagesMenu(device: UsbDevice, s: PackageState) {
             textSize = 14f
             text = "Packages are copied to Cydia's AutoInstall folder and installed when the device restarts." +
                 (if (asu != null) "\n\nInstalled now: AppSync Unified ${asu.version}." else "") +
+                (s.installed["mobileterminal-applesdk"]?.let { "\nInstalled now: MobileTerminal ${it.version}." } ?: "") +
                 (if (s.pending.isNotEmpty()) "\n\nAlready waiting for a restart: ${s.pending.joinToString()}" else "")
             setPadding(0, 0, 0, pad / 3)
         })
@@ -123,11 +133,11 @@ internal fun MainActivity.confirmPackage(device: UsbDevice, s: PackageState, fil
     val conflicts = DebInfo.ids(info["Conflicts"]).filter { it in s.installed && it != id }
     if (conflicts.isNotEmpty()) warnings += "Conflicts with installed ${conflicts.joinToString { s.installed[it]!!.name }}: remove ${if (conflicts.size == 1) "it" else "them"} in Cydia first, or the install fails."
     // Depends: each comma group needs one alternative installed. "firmware" is a virtual package for the iOS version.
-    val missing = info["Depends"].orEmpty().split(',').map { g -> DebInfo.ids(g) }.filter { alts ->
+    val missing = (info["Pre-Depends"].orEmpty() + "," + info["Depends"].orEmpty()).split(',').map { g -> DebInfo.ids(g) }.filter { alts ->
         alts.isNotEmpty() && alts.none { it in s.installed || it == "firmware" }
     }.map { it.first() }
     if (missing.isNotEmpty()) warnings += "Needs ${missing.joinToString()}, which ${if (missing.size == 1) "isn't" else "aren't"} installed; install from Cydia first or this one won't install."
-    val firmware = Regex("""firmware \((>=|<=|<<|>>|=)\s*([0-9.]+)\)""").findAll(info["Depends"].orEmpty())
+    val firmware = Regex("""firmware \((>=|<=|<<|>>|=)\s*([0-9.]+)\)""").findAll(info["Pre-Depends"].orEmpty() + "," + info["Depends"].orEmpty())
         .filter { m -> !versionOk(s.ios, m.groupValues[1], m.groupValues[2]) }.map { it.value }.toList()
     if (firmware.isNotEmpty()) warnings += "Made for other iOS versions (${firmware.joinToString()}); this device has iOS ${s.ios}."
     MaterialAlertDialogBuilder(this)
