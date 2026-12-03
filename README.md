@@ -13,7 +13,7 @@ Voice Memos, Books, Home Screen Layout and Wallpapers
 Lists/History, Call/FaceTime History, and a Cydia Installed Package List.
 
 **Restore** backed up Apps (and any ipa if AppSync is installed on your device) (with or without their data),
-**add/restore** Books, and **restore** a previously backed up Home Screen Layout
+**add/restore** Music, **add/restore** Books, and **restore** a previously backed up Home Screen Layout
 
 **Backup** and **restore** Music Library Database files and Album Artwork. Option to **compress** your 
 Album Art, bringing any jpg to 75KB or lower (huge space saver).
