@@ -18,6 +18,14 @@ class DebInfoTest {
         assertTrue("us.hackulo.appsync50" in DebInfo.ids(c["Conflicts"]))
     }
 
+    @Test fun readsTheBundledMobileTerminalPackage() {
+        val c = DebInfo.read(File("src/main/assets/mobileterminal/MobileTerminal_520-2_iphoneos-arm.deb").readBytes())!!
+        assertEquals("mobileterminal-applesdk", c["Package"])
+        assertEquals("520-2", c["Version"])
+        assertEquals(listOf("firmware", "dpkg"), DebInfo.ids(c["Pre-Depends"]))
+        assertEquals(listOf("bash", "coreutils", "ncurses", "system-cmds"), DebInfo.ids(c["Depends"]))
+    }
+
     @Test fun rejectsOtherFiles() {
         assertNull(DebInfo.read("not a deb".toByteArray()))
     }

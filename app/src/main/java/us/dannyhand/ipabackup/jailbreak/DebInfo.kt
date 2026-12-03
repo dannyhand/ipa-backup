@@ -53,7 +53,9 @@ object DebInfo {
             val c = line.indexOf(':')
             if (c <= 0) continue
             last = line.substring(0, c)
-            f[last] = line.substring(c + 1).trim()
+            val value = line.substring(c + 1).trim()
+            // A field given twice (some packages repeat Pre-Depends) keeps both, as a list.
+            f[last] = f[last]?.let { "$it, $value" } ?: value
         }
         return f
     }

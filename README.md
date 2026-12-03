@@ -85,7 +85,7 @@ Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/rele
 - **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
   to free space on the device (identical covers are compressed once)
 - **Install Packages** (jailbroken, AFC2, Cydia): installs AppSync Unified (bundled, the official 116.0
-  rootful package) or any Cydia `.deb` from the phone, by copying it into Cydia's AutoInstall folder and
+  rootful package), MobileTerminal 520-2 (bundled) or any Cydia `.deb` from the phone, by copying it into Cydia's AutoInstall folder and
   restarting. Warns about conflicts, missing dependencies and rootless packages first
 - **Root certificates:** fixes Safari's "certificate for this server is invalid" on old iOS by installing a
   profile of current root certificates (Let's Encrypt, Google, DigiCert, Sectigo and others), over USB or
@@ -196,7 +196,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Books: add over Wi-Fi | ✅ | For a PDF, tap the page to show "Open in iBooks" |
 | Podcasts | ✅ | |
 | Synced videos, audiobooks, iTunes U, ringtones | — | None on the test device |
-| Adding songs | ✅ | Through the device's own sync service, so it writes the library entries itself; tested with an MP3 |
+| Adding songs | ✅ | Through the device's own sync service, so it writes the library entries itself; 69 MP3s with covers in one go |
 | Adding videos or other audio | — | Not built yet |
 | Orphaned Songs (find and delete unlisted song files) | ✅ | |
 | Contacts, Notes, Bookmarks, Calendars | ✅ | |

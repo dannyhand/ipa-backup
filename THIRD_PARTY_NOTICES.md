@@ -28,3 +28,8 @@ IN THE SOFTWARE.
 ## AppSync Unified (GPLv3)
 
 Bundled unmodified as `app/src/main/assets/appsync/`; see `app/src/main/assets/appsync/NOTICE.txt`.
+
+## MobileTerminal
+
+Bundled unmodified as `app/src/main/assets/mobileterminal/`; see `app/src/main/assets/mobileterminal/NOTICE.txt`.
+Project page: https://code.google.com/archive/p/mobileterminal/
