@@ -1,7 +1,8 @@
 MobileTerminal 520-2 (mobileterminal-applesdk, iphoneos-arm)
 A terminal emulator for iOS, by the MobileTerminal project (Allen Porter and contributors).
-Project page: https://code.google.com/archive/p/mobileterminal/
+Licensed under the GNU General Public License v2: https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+Project page and source code: https://code.google.com/archive/p/mobileterminal/
+(Source tab: https://code.google.com/archive/p/mobileterminal/source)
 
 The unmodified package as distributed in Cydia. IPA Backup only copies it to the device for Cydia to
-install; it is not part of IPA Backup's own (MIT-licensed) code. See the project page for its licence
-and source code.
+install; it is not part of IPA Backup's own (MIT-licensed) code.

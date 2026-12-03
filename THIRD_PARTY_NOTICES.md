@@ -32,4 +32,6 @@ Bundled unmodified as `app/src/main/assets/appsync/`; see `app/src/main/assets/a
 ## MobileTerminal
 
 Bundled unmodified as `app/src/main/assets/mobileterminal/`; see `app/src/main/assets/mobileterminal/NOTICE.txt`.
-Project page: https://code.google.com/archive/p/mobileterminal/
+Licensed under the GNU General Public License v2
+(https://www.gnu.org/licenses/old-licenses/gpl-2.0.html). Project page and source code:
+https://code.google.com/archive/p/mobileterminal/
