@@ -43,7 +43,16 @@ object SyncOps {
         val kind: String,
         val bitRateKbps: Int,
         val sampleRate: Int,
+        /**
+         * A cover sent with the song: a host-chosen image ID above every one the device has, and the JPEG's size.
+         * iOS 6 doesn't read covers embedded in the file; only one registered this way shows.
+         */
+        val artworkCacheId: Long = 0,
+        val artworkSize: Long = 0,
     )
+
+    fun Track.withArtwork(cacheId: Long, jpegSize: Long) = Track(pid, title, artist, album, albumArtist, composer, genre,
+        trackNumber, trackCount, discNumber, discCount, year, durationMs, audioFormat, kind, bitRateKbps, sampleRate, cacheId, jpegSize)
 
     /**
      * How the device should describe a song file, from its tags, or null if it can't be sent this way: only
@@ -113,8 +122,12 @@ object SyncOps {
         item["remember_bookmark"] = false
         item["date_created"] = now
         item["date_modified"] = now
-        // Always present; 0 without a registered cover.
-        item["artwork_checksum"] = 0L
+        // Always present; 0 without a registered cover. It's a size, not a digest: the image plus its container
+        // (17 bytes for an MP4 cover, which is what iTunes and betterTunes send for any JPEG).
+        if (t.artworkCacheId > 0 && t.artworkSize > 0) {
+            item["artwork_checksum"] = t.artworkSize + 17
+            item["artwork_cache_id"] = t.artworkCacheId
+        } else item["artwork_checksum"] = 0L
 
         val stats = linkedMapOf<String, Any>(
             "play_count_user" to 0L, "skip_count_user" to 0L,

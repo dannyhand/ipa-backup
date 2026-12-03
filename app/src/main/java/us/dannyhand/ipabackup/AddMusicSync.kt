@@ -34,6 +34,7 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
             log("Reading the library database (${humanSize(runCatching { afc.stat(dbPath).size }.getOrDefault(0L))})…")
             val dbFile = copySqlite(afc, dbPath, "atcsync") ?: throw IOException("Can't read MediaLibrary.sqlitedb")
             var dbPid = 0L; var primary = 0L; var anchor = "0"
+            var maxArtwork = 0L
             val usedPids = HashSet<Long>()
             val usedPaths = HashSet<String>()
             android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null,
@@ -47,6 +48,11 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                     }
                 }
                 db.rawQuery("SELECT item_pid FROM item", null).use { c -> while (c.moveToNext()) usedPids += c.getLong(0) }
+                // Cover IDs in use (iOS 6: item_extra and artwork_info; later: artwork_token), to pick new ones above.
+                for (q in listOf("SELECT MAX(artwork_cache_id) FROM item_extra",
+                        "SELECT MAX(CAST(cache_id AS INTEGER)) FROM artwork_info WHERE CAST(cache_id AS INTEGER) BETWEEN 1 AND 4294967295",
+                        "SELECT MAX(CAST(artwork_token AS INTEGER)) FROM artwork_token WHERE artwork_source_type = 300"))
+                    runCatching { db.rawQuery(q, null).use { c -> if (c.moveToFirst() && !c.isNull(0)) maxArtwork = maxOf(maxArtwork, c.getLong(0)) } }
                 runCatching {
                     db.rawQuery("SELECT b.path || '/' || e.location FROM item_extra e JOIN item i USING (item_pid) " +
                         "JOIN base_location b USING (base_location_id)", null).use { c -> while (c.moveToNext()) usedPaths += c.getString(0) }
@@ -80,12 +86,16 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
             val rnd = java.security.SecureRandom()
             class Upload(val song: StagedSong, val track: SyncOps.Track, val ext: String) {
                 val staged get() = "${SyncOps.AIRLOCK}/ipab-${track.pid}.$ext"
+                val cover get() = song.coverJpeg?.takeIf { track.artworkCacheId > 0 }
             }
+            var nextArtwork = maxOf(maxArtwork, 99L) + 1
             val uploads = songs.mapNotNull { st ->
                 val info = st.candidate.info
                 var pid: Long
                 do { pid = rnd.nextLong() and Long.MAX_VALUE } while (pid == 0L || pid in usedPids)
+                val cover = st.coverJpeg?.takeIf { it.isFile && it.length() > 0 }
                 val track = info?.let { SyncOps.trackFrom(it, st.candidate.title, pid) }
+                    ?.let { t -> if (cover != null) with(SyncOps) { t.withArtwork(nextArtwork++, cover.length()) } else t }
                 if (info == null || track == null) {
                     log("  skipped ${st.candidate.title}: only MP3, AAC and Apple Lossless with a readable length can be added this way")
                     return@mapNotNull null
@@ -105,7 +115,7 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                 for ((i, u) in uploads.withIndex()) {
                     progress(i.toLong(), uploads.size.toLong(), "Copying")
                     u.song.file.inputStream().use { afc.writeFile(u.staged, it, u.song.file.length()) }
-                    log("  ${u.track.artist ?: "Unknown Artist"} - ${u.track.title} ✓")
+                    log("  ${u.track.artist ?: "Unknown Artist"} - ${u.track.title}" + (if (u.cover != null) " (with cover)" else "") + " ✓")
                 }
                 withService(mux, lockdown, Atc.SERVICE) { conn ->
                     val atc = Atc(conn) { if (debugSync) log("  $it") }
@@ -150,7 +160,12 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                             is Atc.Event.Manifest -> for (a in e.assets) {
                                 val u = byAsset[a.id]
                                 if (u == null) { atc.fileError(a.id, Atc.ERROR_UNAVAILABLE); continue }
-                                if (!a.wantsAudio) { atc.fileComplete(a.id, ""); continue } // a cover only: none sent yet
+                                // The cover goes first, to its own staging folder; one FileComplete then covers both parts.
+                                if (a.wantsArtwork) u.cover?.let { jpeg ->
+                                    runCatching { afc.makeDir("${SyncOps.AIRLOCK}/Artwork") }
+                                    jpeg.inputStream().use { afc.writeFile("${SyncOps.AIRLOCK}/Artwork/${a.id}", it, jpeg.length()) }
+                                }
+                                if (!a.wantsAudio) { atc.fileComplete(a.id, ""); continue } // a cover only
                                 // The staged file gets the name the device expects; the device moves it to the path given.
                                 afc.rename(u.staged, "${SyncOps.AIRLOCK}/${a.id}")
                                 var path: String
@@ -174,7 +189,10 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                     // Files staged for songs the device didn't ask for, or left when the sync didn't finish.
                     for (u in uploads) {
                         runCatching { afc.remove(u.staged) }
-                        if (!finished) runCatching { afc.remove("${SyncOps.AIRLOCK}/${u.track.pid}") }
+                        if (!finished) {
+                            runCatching { afc.remove("${SyncOps.AIRLOCK}/${u.track.pid}") }
+                            runCatching { afc.remove("${SyncOps.AIRLOCK}/Artwork/${u.track.pid}") }
+                        }
                     }
                     // Operation files the device was never told about would block the next sync.
                     if (!metadataSent) for (p in staged) runCatching { afc.remove(p) }

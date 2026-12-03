@@ -109,3 +109,14 @@ class AtcTest {
         assertEquals(null, SyncOps.libraryId(ByteArray(0x30)))
     }
 }
+
+class CoverOpTest {
+    @Test fun registersACover() {
+        val t = SyncOps.Track(5, "Song", null, null, null, null, null, 0, 0, 0, 0, 0, 1000, 301, "MPEG audio file", 128, 44_100)
+        val plain = SyncOps.insertTrack(t, Date(0))["item"] as Map<*, *>
+        assertEquals(0L, plain["artwork_checksum"]); assertEquals(null, plain["artwork_cache_id"])
+        val withArt = with(SyncOps) { t.withArtwork(12098, 54_000) }
+        val item = SyncOps.insertTrack(withArt, Date(0))["item"] as Map<*, *>
+        assertEquals(54_017L, item["artwork_checksum"]); assertEquals(12098L, item["artwork_cache_id"])
+    }
+}
