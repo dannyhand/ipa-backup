@@ -209,7 +209,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Back Up Apps", Icons.Outlined.Apps, "Apps") { withDevice(this::probe) },
             Feature("Restore Apps", Icons.Outlined.InstallMobile, "Apps") { withDevice(this::showRestorePicker) },
             Feature("Uninstall Apps", Icons.Outlined.DeleteSweep, "Apps") { withDevice(this::startUninstall) },
-            Feature("Music", Icons.Outlined.LibraryMusic, "Media Backup") { startMedia(MediaView.MUSIC) },
+            Feature("Music (Backup/Add)", Icons.Outlined.LibraryMusic, "Media Backup") { startMedia(MediaView.MUSIC) },
             Feature("Photos", Icons.Outlined.PhotoLibrary, "Media Backup") { withDevice(this::showPhotosMenu) },
             Feature("Synced Videos", Icons.Outlined.Movie, "Media Backup") { startMedia(MediaView.VIDEOS) },
             Feature("Other Audio", Icons.Outlined.Podcasts, "Media Backup") { startMedia(MediaView.AUDIO) },
