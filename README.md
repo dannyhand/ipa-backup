@@ -198,7 +198,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Synced videos, audiobooks, iTunes U, ringtones | — | None on the test device |
 | Adding songs | ✅ | Through the device's own sync service, so it writes the library entries itself; tested with an MP3 |
 | Adding videos or other audio | — | Not built yet |
-| Orphaned Songs (find and delete unlisted song files) | — | |
+| Orphaned Songs (find and delete unlisted song files) | ✅ | |
 | Contacts, Notes, Bookmarks, Calendars | ✅ | |
 | Messages | ✅ | |
 | Safari and call history | ✅ | |
@@ -209,7 +209,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Home screen: save wallpapers | ✅ | WinterBoard theme wallpapers untested (no active theme) |
 | System log | ✅ | |
 | Crash reports | ✅ | |
-| Full backup | — | |
+| Full backup | ✅ | 330 MB in under a minute; later runs copy only changes, or start fresh |
 | Files: browse and save (AFC2, whole filesystem) | ✅ | |
 | Files: upload, rename, copy, move, delete | ✅ | |
 | Music library: back up and restore | ✅ | With and without artwork |

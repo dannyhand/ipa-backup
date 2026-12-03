@@ -252,6 +252,20 @@ private fun MainActivity.runFullBackup(device: UsbDevice, udid: String, full: Bo
         val apps = runCatching { withService(mux, lockdown, InstallationProxy.SERVICE) { InstallationProxy(it).browseUserApps().map { a -> a.bundleId } } }
             .getOrDefault(emptyList())
 
+        // Start fresh: iOS 6 ignores ForceFullBackup and only sends what changed since the backup it finds in the
+        // folder (it reads our Status.plist and Manifest). So the previous backup is moved aside and the device
+        // sees an empty folder; it's deleted once the new one completes, or put back if this one doesn't.
+        val dir = java.io.File(root, udid)
+        val previous = java.io.File(root, "$udid.previous")
+        var restorePrevious = false
+        if (full && dir.isDirectory && dir.list()?.isNotEmpty() == true) {
+            if (previous.exists()) previous.deleteRecursively()
+            if (!dir.renameTo(previous)) throw java.io.IOException("Couldn't move the previous backup aside to start fresh")
+            restorePrevious = true
+            log("Starting fresh: the previous backup is kept aside until this one completes.")
+        }
+        var completed = false
+        try {
         post(mux, lockdown, "com.apple.itunes-mobdev.syncWillStart")
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
@@ -305,6 +319,7 @@ private fun MainActivity.runFullBackup(device: UsbDevice, udid: String, full: Bo
                         throw e
                     }
                     link.disconnect()
+                    completed = true
                     val took = (System.currentTimeMillis() - started) / 1000
                     log("Backup complete ✓ ${client.stats.filesReceived} files, ${humanSize(client.stats.bytesReceived)} received " +
                         "in ${took / 60}m ${took % 60}s. Folder: Download/${IpaSaver.FOLDER}/Backups/$udid (${humanSize(folderSize(java.io.File(root, udid)))})")
@@ -316,6 +331,19 @@ private fun MainActivity.runFullBackup(device: UsbDevice, udid: String, full: Bo
                     runCatching { afc.close(lock) }
                 }
                 post(mux, lockdown, NotificationProxy.SYNC_DID_FINISH)
+            }
+        }
+        } finally {
+            if (restorePrevious) {
+                if (completed) {
+                    previous.deleteRecursively()
+                    log("Removed the previous backup (the new one replaces it).")
+                } else {
+                    // The incomplete fresh backup goes; the previous one comes back as it was.
+                    dir.deleteRecursively()
+                    if (previous.renameTo(dir)) log("The previous backup was put back.")
+                    else log("The previous backup is in Download/${IpaSaver.FOLDER}/Backups/$udid.previous.")
+                }
             }
         }
     }
