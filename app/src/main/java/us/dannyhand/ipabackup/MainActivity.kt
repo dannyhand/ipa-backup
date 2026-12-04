@@ -232,7 +232,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
             Feature("Install Packages", Icons.Outlined.Extension, "Tools", needsJailbreak = true) { withDevice(this::startPackages) },
-            Feature("Add Moist Repo", Icons.Outlined.AddLink, "Tools", needsJailbreak = true) { withDevice(this::startAddRepo) },
+            Feature("Moist Repo", Icons.Outlined.AddLink, "Tools", needsJailbreak = true) { withDevice(this::showRepoMenu) },
         )
         val notes = mapOf("Personal Data" to "needs a jailbroken device with AFC2")
         setContent {
