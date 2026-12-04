@@ -98,6 +98,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicOff
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -231,6 +232,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
             Feature("Install Packages", Icons.Outlined.Extension, "Tools", needsJailbreak = true) { withDevice(this::startPackages) },
+            Feature("Add Moist Repo", Icons.Outlined.AddLink, "Tools", needsJailbreak = true) { withDevice(this::startAddRepo) },
         )
         val notes = mapOf("Personal Data" to "needs a jailbroken device with AFC2")
         setContent {
