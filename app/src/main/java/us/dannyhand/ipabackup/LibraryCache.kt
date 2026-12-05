@@ -111,3 +111,16 @@ private fun shortTime(ms: Long): String {
     return if (today) java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
     else java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(ms))
 }
+
+/** With no device connected: a working copy of the loaded library (cache/db/[tag]), or null if none is loaded. */
+internal fun MainActivity.loadedLibraryCopyOffline(tag: String): File? {
+    val meta = readMeta() ?: return null
+    log("Using the loaded music library from ${meta.getProperty("device").orEmpty().ifBlank { "the iPod" }} " +
+        "(read ${shortTime(meta.getProperty("readAt")?.toLongOrNull() ?: 0L)}; the iPod isn't connected, so it may be out of date).")
+    val work = File(cacheDir, "db/$tag").apply { deleteRecursively(); mkdirs() }
+    libraryCacheDir.listFiles()?.filter { it.name != META }?.forEach { it.copyTo(File(work, it.name), overwrite = true) }
+    return File(work, DB_NAME)
+}
+
+/** The device name the loaded library came from (for file names when no device is connected). */
+internal fun MainActivity.loadedLibraryDevice(): String? = readMeta()?.getProperty("device")?.ifBlank { null }

@@ -99,6 +99,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material.icons.outlined.AddLink
+import androidx.compose.material.icons.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -229,6 +230,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Music Library", Icons.Outlined.Storage, "Library") { withDevice(this::showMusicLibraryMenu) },
             Feature("Album Art", Icons.Outlined.Image, "Library") { withDevice { showArtworkMenu(it, null) } },
             Feature("Orphaned Songs", Icons.Outlined.MusicOff, "Library") { withDevice(this::startOrphanedSongs) },
+            Feature("List", Icons.Outlined.FormatListBulleted, "Library") { startMusicList() },
             Feature("Files", Icons.Outlined.FolderOpen, "Tools") { withDevice(this::browseFiles) },
             Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
