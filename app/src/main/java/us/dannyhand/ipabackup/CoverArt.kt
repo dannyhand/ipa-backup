@@ -100,19 +100,28 @@ internal fun MainActivity.startCovers(device: UsbDevice) {
                         else runOnUiThread { confirmCovers(cmd.album, found, found.values.first(), covered, cmds) }
                     }
                     is CoverCmd.Apply -> {
+                        var syncing = false
                         try {
-                            if (cmd.backupFirst) {
-                                log("Backing up the music library and artwork first…")
-                                zipMusicLibrary(afc, lockdown.deviceName, artwork = true, label = " (before changing covers)")
+                            // A fresh file connection for the backup and the sync: the browsing one may have sat idle
+                            // for a long time while the lists were open.
+                            withService(mux, lockdown, AfcClient.SERVICE) { s2 ->
+                                val work = AfcClient(s2)
+                                if (cmd.backupFirst) {
+                                    log("Backing up the music library and artwork first…")
+                                    zipMusicLibrary(work, lockdown.deviceName, artwork = true, label = " (before changing covers)")
+                                }
+                                val targets = cmd.album.tracks.mapNotNull { t -> cmd.covers[t.pid]?.let { t to it } }
+                                syncing = true
+                                runCoverSync(mux, lockdown, work, lib, libraryId, major, targets)
+                                covered += targets.map { it.first.pid }
                             }
-                            val targets = cmd.album.tracks.mapNotNull { t -> cmd.covers[t.pid]?.let { t to it } }
-                            runCoverSync(mux, lockdown, afc, lib, libraryId, major, targets)
-                            covered += targets.map { it.first.pid }
                         } catch (e: StopNowException) {
                             throw e
                         } catch (e: Exception) {
                             if (stopMode == StopMode.NOW) throw e
                             log("ERROR: ${e.message}")
+                            if (!syncing) log("The backup didn't finish, so nothing was changed on the device. Choose the album again to retry" +
+                                (if (cmd.backupFirst) " (or back up with Album Art › Back up artwork only, then untick the backup box)." else "."))
                         }
                         File(cacheDir, "covers").deleteRecursively()
                         cmds.offer(CoverCmd.Show)

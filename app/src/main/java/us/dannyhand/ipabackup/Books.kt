@@ -159,13 +159,13 @@ internal fun MainActivity.browseBooks(device: UsbDevice) = runPicker(
                 val meta = metas[path.lowercase()]
                 val drm = e.isDir && runCatching { afc.stat("$path/META-INF/sinf.xml") }.isSuccess
                 books += BooksLibrary.Book(path, meta?.title ?: n.substringBeforeLast('.'), meta?.author, e.isDir,
-                    if (e.isDir) 0 else e.size, drm)
+                    if (e.isDir) afcTreeSize(afc, path) else e.size, drm)
             }
         }
         books.sortedWith(compareBy({ (it.author ?: "~").lowercase() }, { it.title.lowercase() }))
     },
     pick = { b ->
-        val kind = b.extension.uppercase() + if (b.isFolder) "" else " · ${humanSize(b.size)}"
+        val kind = b.extension.uppercase() + " · ${humanSize(b.size)}"
         Pick(b.devicePath, b.title + if (b.drm) "  🔒" else "", listOfNotNull(b.author, kind).joinToString(" · "), b.size)
     },
     saveOne = { afc, saver, b, used ->
@@ -196,7 +196,7 @@ internal fun MainActivity.browseBooks(device: UsbDevice) = runPicker(
         val folders = chosen.count { it.isFolder }
         val drm = chosen.count { it.drm }
         listOfNotNull(
-            if (folders > 0) "$folders EPUB${if (folders == 1) " is" else "s are"} stored unzipped on the iPod and will be repackaged as .epub (size not included above)." else null,
+            if (folders > 0) "$folders EPUB${if (folders == 1) " is" else "s are"} stored unzipped on the iPod and will be repackaged as .epub (about the same size)." else null,
             if (drm > 0) "🔒 $drm ${if (drm == 1) "is an iBookstore purchase" else "are iBookstore purchases"} with DRM; they'll only open in Apple Books." else null,
         ).joinToString("\n\n").ifEmpty { null }
     },
@@ -297,4 +297,18 @@ internal fun MainActivity.addBooksOverUsb(device: UsbDevice, books: List<NewBook
                 if (books.any { it.info.isPdf }) " PDFs are in the PDFs collection (tap Books at the top to switch)." else "")
         } else log("Nothing added.")
     }
+}
+
+/** Total size of the files under a device folder (an EPUB stored unzipped). */
+private fun afcTreeSize(afc: us.dannyhand.ipabackup.afc.AfcClient, path: String): Long {
+    var total = 0L
+    for (name in runCatching { afc.readDir(path) }.getOrDefault(emptyList())) {
+        val e = runCatching { afc.stat("$path/$name") }.getOrNull() ?: continue
+        total += when {
+            e.isLink -> 0L
+            e.isDir -> afcTreeSize(afc, "$path/$name")
+            else -> e.size
+        }
+    }
+    return total
 }
