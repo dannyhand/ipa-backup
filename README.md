@@ -16,7 +16,8 @@ Lists/History, Call/FaceTime History, and a Cydia Installed Package List.
 **add/restore** Music, **add/restore** Books, and **restore** a previously backed up Home Screen Layout
 
 **Backup** and **restore** Music Library Database files and Album Artwork. Option to **compress** your 
-Album Art, bringing any jpg to 75KB or lower (huge space saver).
+Album Art, bringing any jpg to 75KB or lower (huge space saver). **Add or replace** album artwork for tracks 
+already on the iPod.
 
 Includes a **File Browser** to view, copy, move, rename, delete, or copy to/from your Android device any file
 (if jailbroken), or any file that a PC could see otherwise.
