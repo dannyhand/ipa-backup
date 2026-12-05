@@ -84,6 +84,10 @@ Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/rele
   files under temporary names first, keeps the current ones as .backup, then swaps them in
 - **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
   to free space on the device (identical covers are compressed once)
+- **Add or replace covers** (Album Art): give an album already on the device a new cover, from an image on
+  the phone or from the covers inside its song files, through the device's own sync service
+- **Loaded music library:** the library database is read once and reused until it changes on the device
+  (Load, Reload and Clear under the Library header)
 - **Install Packages** (jailbroken, AFC2, Cydia): installs AppSync Unified (bundled, the official 116.0
   rootful package), MobileTerminal 520-2 (bundled) or any Cydia `.deb` from the phone, by copying it into Cydia's AutoInstall folder and
   restarting. Warns about conflicts, missing dependencies and rootless packages first
@@ -218,6 +222,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Album art: back up only | ✅ | |
 | Album art: restore only | ✅ | 10,814 files; the current artwork can be backed up first |
 | Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
+| Album art: add or replace covers | ✅ | Picked image on a 6-song album, after a backup with artwork; each song shows it |
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
 | Certificates over Wi-Fi | ✅ | Installed from Safari |
