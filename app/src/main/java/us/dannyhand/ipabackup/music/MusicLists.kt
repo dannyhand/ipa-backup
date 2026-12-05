@@ -53,8 +53,23 @@ object MusicLists {
         }
     }
 
-    fun csvCell(s: String): String =
-        if (s.any { it == ',' || it == '"' || it == '\n' || it == '\r' } || s != s.trim()) "\"" + s.replace("\"", "\"\"") + "\"" else s
+    /**
+     * One CSV cell. Commas, quotes and spaces at the ends are quoted. A value starting with = + - or @ gets a
+     * leading apostrophe: spreadsheets would otherwise run it as a formula (Excel and Sheets hide the apostrophe).
+     */
+    fun csvCell(s: String): String {
+        val v = if (s.isNotEmpty() && s[0] in "=+-@") "'$s" else s
+        return if (v.any { it == ',' || it == '"' || it == '\n' || it == '\r' } || v != v.trim()) "\"" + v.replace("\"", "\"\"") + "\"" else v
+    }
+
+    /**
+     * A tag as one clean line: line breaks, tabs and other control characters become spaces (a line break in a
+     * title would otherwise split it over two lines of the .txt), runs of spaces collapse, and the ends are trimmed.
+     * Letters of any language, accents, symbols and emoji are kept as they are (the files are UTF-8).
+     */
+    fun clean(s: String, fallback: String): String =
+        s.map { if (Character.isISOControl(it) || it == '\u2028' || it == '\u2029') ' ' else it }.joinToString("")
+            .replace(Regex(" {2,}"), " ").trim().ifEmpty { fallback }
 
     /** Builds the list from the library's songs; [covered] holds the songs that have album art. */
     fun build(tracks: List<MusicLibrary.Track>, covered: Set<Long>, o: Options): Result {
@@ -72,13 +87,21 @@ object MusicLists {
                 Art.WITHOUT -> it.pid !in covered
             }
         }
-        fun key(s: String) = s.lowercase()
+        // Names as they're written (cleaned, blanks as "Unknown …"), so sorting matches what's on each line.
+        val shown = chosen.associateWith { t ->
+            mapOf(
+                Field.ARTIST to clean(artistOf(t), MusicLibrary.UNKNOWN_ARTIST),
+                Field.ALBUM to clean(t.album, MusicLibrary.UNKNOWN_ALBUM),
+                Field.SONG to clean(t.title, "(no title)"),
+            )
+        }
+        fun key(t: MusicLibrary.Track, f: Field) = shown.getValue(t).getValue(f).lowercase()
         val byField: Map<Field, Comparator<MusicLibrary.Track>> = mapOf(
-            Field.ARTIST to compareBy { key(artistOf(it)) },
-            Field.ALBUM to compareBy<MusicLibrary.Track> { key(it.album) }.thenBy { albumKey(it) },
+            Field.ARTIST to compareBy { key(it, Field.ARTIST) },
+            Field.ALBUM to compareBy<MusicLibrary.Track> { key(it, Field.ALBUM) }.thenBy { albumKey(it) },
             Field.SONG to if (o.trackOrder)
-                compareBy<MusicLibrary.Track> { albumKey(it) }.thenBy { it.discNumber }.thenBy { it.trackNumber }.thenBy { key(it.title) }
-            else compareBy { key(it.title) },
+                compareBy<MusicLibrary.Track> { albumKey(it) }.thenBy { it.discNumber }.thenBy { it.trackNumber }.thenBy { key(it, Field.SONG) }
+            else compareBy { key(it, Field.SONG) },
         )
         var cmp: Comparator<MusicLibrary.Track> = byField.getValue(o.fields.first())
         for (f in o.fields.drop(1)) cmp = cmp.then(byField.getValue(f))
@@ -88,13 +111,7 @@ object MusicLists {
         val seen = HashSet<List<String>>()
         val rows = ArrayList<Row>()
         for (t in chosen.sortedWith(cmp)) {
-            val values = o.fields.associateWith { f ->
-                when (f) {
-                    Field.ARTIST -> artistOf(t)
-                    Field.ALBUM -> t.album
-                    Field.SONG -> t.title
-                }
-            }
+            val values = o.fields.associateWith { shown.getValue(t).getValue(it) }
             val year = if (o.year && Field.ALBUM in o.fields) albumYear[albumKey(t)] ?: 0 else 0
             // Same line twice (e.g. one per song for "Artist - Album") is written once.
             if (seen.add(o.fields.map { values.getValue(it).lowercase() } + year.toString())) rows += Row(values, year)

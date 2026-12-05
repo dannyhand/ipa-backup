@@ -49,6 +49,36 @@ class MusicListsTest {
         assertEquals("\"Say \"\"Hi\"\"\"", MusicLists.csvCell("Say \"Hi\""))
     }
 
+    @Test fun oddTagsStayOnOneLine() {
+        val odd = listOf(
+            t("Line\r\nBreak\tand  tab\u0000", "  Björk  ", "Homogenic", 1),
+            t("=SUM(A1)", "Sigur Rós", "( )", 1),
+            t("\u0001", "Emoji 🎵 Artist", "ザ・アルバム", 1),
+        )
+        val r = MusicLists.build(odd, emptySet(), Options(listOf(Field.ARTIST, Field.ALBUM, Field.SONG)))
+        assertEquals(listOf("Björk - Homogenic - Line Break and tab", "Emoji 🎵 Artist - ザ・アルバム - (no title)",
+            "Sigur Rós - ( ) - =SUM(A1)"), r.text().trim().lines())
+        val csv = r.csv().removePrefix("\uFEFF").split("\r\n")
+        assertEquals("Sigur Rós,( ),'=SUM(A1)", csv[3])
+        assertEquals(5, csv.size) // header, three rows, and the empty string after the last line break
+    }
+
+    @Test fun missingTagsAreStillListed() {
+        val bare = listOf(
+            t("No Tags", "", "", 1),                       // blank artist and album
+            t("Has Year", "Band", "Album A", 1, 1999),
+            t("No Year", "Band", "Album B", 1),
+        )
+        val covered = setOf(pid - 1) // only "Has Year" has art
+        val all = MusicLists.build(bare, covered, Options(listOf(Field.ARTIST, Field.ALBUM, Field.SONG), year = true))
+        assertEquals(listOf("Band - Album A (1999) - Has Year", "Band - Album B - No Year", "Unknown Artist - Unknown Album - No Tags"),
+            all.text().trim().lines())
+        assertEquals("Band,Album B,,No Year", all.csv().split("\r\n")[2])
+        // The art filter still applies to them.
+        val missing = MusicLists.build(bare, covered, Options(listOf(Field.ARTIST, Field.ALBUM), year = true, art = Art.WITHOUT))
+        assertEquals(listOf("Band - Album B", "Unknown Artist - Unknown Album"), missing.text().trim().lines())
+    }
+
     @Test(expected = IllegalArgumentException::class) fun noRepeatedColumns() {
         Options(listOf(Field.ARTIST, Field.ARTIST))
     }
