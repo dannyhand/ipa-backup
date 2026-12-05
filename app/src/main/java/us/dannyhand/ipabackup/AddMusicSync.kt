@@ -29,9 +29,7 @@ internal fun MainActivity.runAddSongsSync(device: UsbDevice, songs: List<StagedS
                 zipMusicLibrary(afc, lockdown.deviceName, artwork = false, label = " (before adding songs)")
             }
 
-            val dbPath = "$LIB_DIR/MediaLibrary.sqlitedb"
-            log("Reading the library database (${humanSize(runCatching { afc.stat(dbPath).size }.getOrDefault(0L))})…")
-            val dbFile = copySqlite(afc, dbPath, "atcsync") ?: throw IOException("Can't read MediaLibrary.sqlitedb")
+            val dbFile = libraryCopy(afc, "atcsync") ?: throw IOException("Can't read MediaLibrary.sqlitedb")
             val lib = try { openReadOnly(dbFile).use { readSyncLibrary(it) } } finally { dbFile.parentFile?.deleteRecursively() }
             val anchor = lib.anchor
             val usedPids = lib.usedPids

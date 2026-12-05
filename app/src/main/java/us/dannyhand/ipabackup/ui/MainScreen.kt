@@ -76,6 +76,8 @@ class UiState {
     /** "Danny Hand Jr · iOS 6.1.6" once a device has been seen. */
     var device by mutableStateOf<String?>(null)
     var connected by mutableStateOf(false)
+    /** "Music library loaded: …" while a copy of the device's library is kept on the phone; null otherwise. */
+    var library by mutableStateOf<String?>(null)
 }
 
 class Feature(
@@ -97,6 +99,8 @@ fun MainScreen(
     onSaveLog: () -> Unit = {},
     onStop: () -> Unit,
     onAbout: () -> Unit = {},
+    onLibraryLoad: () -> Unit = {},
+    onLibraryClear: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -129,6 +133,7 @@ fun MainScreen(
             item { StatusCard(state, onStop) }
             for ((section, items) in features.groupBy { it.section }) {
                 item { SectionHeader(section, sectionNotes[section]) }
+                if (section == "Library") item { LibraryBar(state, onLibraryLoad, onLibraryClear) }
                 items(items.chunked(3)) { row ->
                     Row(
                         Modifier
@@ -213,6 +218,22 @@ private fun StatusCard(state: UiState, onStop: () -> Unit) {
                 ) { Text(state.stopLabel) }
             }
         }
+    }
+}
+
+@Composable
+private fun LibraryBar(state: UiState, onLoad: () -> Unit, onClear: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            state.library ?: "Music library not loaded: each Music and Library task reads it from the iPod.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        androidx.compose.material3.TextButton(onClick = onLoad, enabled = !state.busy) {
+            Text(if (state.library == null) "Load" else "Reload")
+        }
+        if (state.library != null) androidx.compose.material3.TextButton(onClick = onClear, enabled = !state.busy) { Text("Clear") }
     }
 }
 

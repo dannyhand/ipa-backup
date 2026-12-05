@@ -202,7 +202,7 @@ internal fun MainActivity.browseMusic(device: UsbDevice, view: MediaView) {
  * folder (iPhone OS 3 / iOS 4). Returns null (after logging why) if neither can be read.
  */
 internal fun MainActivity.loadMusicLibrary(afc: AfcClient, playlists: MutableList<Playlist>? = null): List<MusicLibrary.Track>? {
-    copySqlite(afc, MusicLibrary.DB_PATH, "medialib")?.let { file ->
+    libraryCopy(afc, "medialib")?.let { file ->
         return try {
             withSqlite(file) { db ->
                 val lib = MusicLibrary(db)

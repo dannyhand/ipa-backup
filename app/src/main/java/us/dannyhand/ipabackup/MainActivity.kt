@@ -199,6 +199,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             }
         })
         super.onCreate(savedInstanceState)
+        updateLibraryStatus()
 
         enableEdgeToEdge()
         // Wallpaper-based colors for the classic dialogs too (Android 12+), matching the Compose screen.
@@ -241,6 +242,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     state = ui,
                     features = features,
                     sectionNotes = notes,
+                    onLibraryLoad = { loadLibraryNow() },
+                    onLibraryClear = { clearLoadedLibrary() },
                     onCopyLog = this::copyLog,
                     onSaveLog = this::saveLog,
                     onClearLog = { ui.log.clear() },
@@ -412,6 +415,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val type = lockdown.queryType()
         if (type != "com.apple.mobile.lockdown") log("Unexpected QueryType: $type")
         val udid = lockdown.getValue("UniqueDeviceID") as String
+        currentUdid = udid
         if (!quiet) log("${lockdown.getValue("DeviceName")}, iOS ${lockdown.getValue("ProductVersion")}")
 
         var record = store.load(udid)
@@ -758,6 +762,9 @@ class MainActivity : androidx.activity.ComponentActivity() {
 
     // ---------------------------------------------------------------- packages  (functions in Packages.kt)
     /** Covers: the album waiting on the image picker, and its command queue. */
+    /** The connected device's UDID (set when a lockdown session opens); keys the loaded music library. */
+    @Volatile internal var currentUdid: String? = null
+
     internal var pendingCover: Pair<java.util.concurrent.LinkedBlockingQueue<CoverCmd>, CoverAlbum>? = null
     internal val pickCoverImage = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val (cmds, album) = pendingCover ?: return@registerForActivityResult

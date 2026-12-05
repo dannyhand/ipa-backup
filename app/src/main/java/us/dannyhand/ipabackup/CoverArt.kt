@@ -54,8 +54,7 @@ internal fun MainActivity.startCovers(device: UsbDevice) {
         if (major < 5) { log("Changing covers needs iOS 5 or later (this device has $ios)."); return@runOnDevice }
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
-            log("Reading the library database (${humanSize(runCatching { afc.stat(MusicLibrary.DB_PATH).size }.getOrDefault(0L))})…")
-            val dbFile = copySqlite(afc, MusicLibrary.DB_PATH, "covers") ?: run { log("No music library found on the device."); return@withService }
+            val dbFile = libraryCopy(afc, "covers") ?: run { log("No music library found on the device."); return@withService }
             val covered = HashSet<Long>()
             val tracks: List<MusicLibrary.Track>
             val lib: SyncLibrary
