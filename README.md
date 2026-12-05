@@ -16,7 +16,7 @@ Lists/History, Call/FaceTime History, and a Cydia Installed Package List.
 **add/restore** Music, **add/restore** Books, and **restore** a previously backed up Home Screen Layout
 
 **Backup** and **restore** Music Library Database files and Album Artwork. Option to **compress** your 
-Album Art, bringing any jpg to 75KB or lower (huge space saver). **Add or replace** album artwork for tracks 
+Album Art, bringing any jpg to 75KB or lower (huge space saver). **Add or replace** Album Artwork for tracks 
 already on the iPod.
 
 Includes a **File Browser** to view, copy, move, rename, delete, or copy to/from your Android device any file
@@ -24,7 +24,8 @@ Includes a **File Browser** to view, copy, move, rename, delete, or copy to/from
 
 **Install** modern Certificates to make web browsers somewhat usable.
 
-**Install** .deb packages to be managed by Cydia after install. *AppSync* is included as a sample .deb.
+**Install** .deb packages to be managed by Cydia after install. *AppSync* and *mobileterminal* are included 
+as sample .deb. Also optionally **add** to Cydia my repo that mirrors some packages.
 
 ## Disclaimer
 
