@@ -33,9 +33,7 @@ internal fun MainActivity.startOrphanedSongs(device: UsbDevice) {
     runOnDevice(device, after = { orphans?.let { o -> runOnUiThread { showOrphans(device, o, total) } } }) { mux, lockdown ->
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
-            val dbPath = "$LIB_DIR/MediaLibrary.sqlitedb"
-            log("Reading the library database (${humanSize(runCatching { afc.stat(dbPath).size }.getOrDefault(0L))})…")
-            val dbFile = copySqlite(afc, dbPath, "orphans") ?: throw IOException("Can't read MediaLibrary.sqlitedb (iOS 5 or later is needed)")
+            val dbFile = libraryCopy(afc, "orphans") ?: throw IOException("Can't read MediaLibrary.sqlitedb (iOS 5 or later is needed)")
             val listed = HashSet<String>()
             var items = 0
             try {

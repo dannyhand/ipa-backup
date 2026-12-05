@@ -77,7 +77,14 @@ class AfcClient(private val conn: ByteConnection) {
     /** Called before every chunk of a file copy; throw from it to abort (e.g. user pressed Stop). */
     @Volatile var cancelCheck: () -> Unit = {}
 
+    /**
+     * Set when a reply went missing or came out of step (a timeout, or bytes that aren't a reply header). Replies
+     * can't be matched to requests after that, so every later request fails instead of misreading data.
+     */
+    @Volatile private var broken: String? = null
+
     private fun send(op: Long, params: ByteArray, payload: ByteArray? = null, payloadLen: Int = payload?.size ?: 0) {
+        broken?.let { throw IOException("The file connection to the device was lost earlier ($it); try again") }
         if (noStop.get() != true) stopCheck()
         val thisLen = HEADER + params.size
         val bb = ByteBuffer.allocate(thisLen + payloadLen).order(ByteOrder.LITTLE_ENDIAN)
@@ -88,13 +95,16 @@ class AfcClient(private val conn: ByteConnection) {
 
     /** Returns (operation, bytes after the header). Throws AfcException on a non-zero STATUS. */
     private fun receive(timeoutMs: Long = 30_000): Pair<Long, ByteArray> {
-        val h = ByteBuffer.wrap(conn.readFully(HEADER, timeoutMs)).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in MAGIC.indices) if (h.get(i) != MAGIC[i]) throw IOException("Bad AFC magic")
+        fun lost(why: String): Nothing { broken = why; throw IOException(why) }
+        val header = try { conn.readFully(HEADER, timeoutMs) } catch (e: IOException) { lost(e.message ?: "read failed") }
+        val h = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        if (MAGIC.indices.any { h.get(it) != MAGIC[it] })
+            lost("Bad AFC magic after request ${packetNum - 1}: " + header.take(16).joinToString(" ") { "%02x".format(it) })
         val entire = h.getLong(8)
         val thisLen = h.getLong(16)
         val op = h.getLong(32)
-        if (thisLen < HEADER || entire < thisLen || entire > MAX_PACKET) throw IOException("Bad AFC lengths $entire/$thisLen")
-        val body = conn.readFully((entire - HEADER).toInt(), timeoutMs)
+        if (thisLen < HEADER || entire < thisLen || entire > MAX_PACKET) lost("Bad AFC lengths $entire/$thisLen after request ${packetNum - 1}")
+        val body = try { conn.readFully((entire - HEADER).toInt(), timeoutMs) } catch (e: IOException) { lost(e.message ?: "read failed") }
         if (op == OP_STATUS) {
             val code = if (body.size >= 8) le64(body, 0) else 0L
             if (code != 0L) throw AfcException(code)

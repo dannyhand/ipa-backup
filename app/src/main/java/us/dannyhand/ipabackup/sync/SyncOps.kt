@@ -151,6 +151,19 @@ object SyncOps {
         )
     }
 
+    /**
+     * A new cover for a song already in the library: only the cover fields change. The device then asks for
+     * the image alone (asset part 2), staged at Airlock/Media/Artwork/<asset ID> and completed with an empty path.
+     */
+    fun updateTrackArtwork(pid: Long, cacheId: Long, jpegSize: Long): Map<String, Any> {
+        require(cacheId >= 100 && jpegSize > 0)
+        return linkedMapOf(
+            "operation" to "update_track",
+            "pid" to pid,
+            "item" to linkedMapOf<String, Any>("artwork_cache_id" to cacheId, "artwork_checksum" to jpegSize + 17),
+        )
+    }
+
     fun operationFile(revision: Long, operations: List<Map<String, Any>>, now: Date): ByteArray =
         BinaryPlistWriter.write(linkedMapOf("revision" to revision, "timestamp" to now, "operations" to operations))
 

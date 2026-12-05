@@ -149,6 +149,7 @@ internal const val ARTWORK_ORIGINAL_SUFFIX = "_268500717.jpg"
 
 internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long?) {
     val actions = listOf(
+        "Add or replace covers…" to { startCovers(device) },
         "Back up artwork only" + (artSize?.let { " (${humanSize(it)})" } ?: "") to { runArtworkBackup(device) },
         "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
         "Compress covers over ${ARTWORK_MAX_BYTES / 1024} KB" to { confirmArtworkCompress(device, limit = null) },

@@ -98,6 +98,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.MusicOff
+import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CleaningServices
@@ -198,6 +199,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             }
         })
         super.onCreate(savedInstanceState)
+        updateLibraryStatus()
 
         enableEdgeToEdge()
         // Wallpaper-based colors for the classic dialogs too (Android 12+), matching the Compose screen.
@@ -231,6 +233,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
             Feature("Clean Up", Icons.Outlined.CleaningServices, "Tools") { startCleanup() },
             Feature("Certificates", Icons.Outlined.VerifiedUser, "Tools") { startCertificates() },
             Feature("Install Packages", Icons.Outlined.Extension, "Tools", needsJailbreak = true) { withDevice(this::startPackages) },
+            Feature("Moist Repo", Icons.Outlined.AddLink, "Tools", needsJailbreak = true) { withDevice(this::showRepoMenu) },
         )
         val notes = mapOf("Personal Data" to "needs a jailbroken device with AFC2")
         setContent {
@@ -239,6 +242,8 @@ class MainActivity : androidx.activity.ComponentActivity() {
                     state = ui,
                     features = features,
                     sectionNotes = notes,
+                    onLibraryLoad = { loadLibraryNow() },
+                    onLibraryClear = { clearLoadedLibrary() },
                     onCopyLog = this::copyLog,
                     onSaveLog = this::saveLog,
                     onClearLog = { ui.log.clear() },
@@ -410,6 +415,7 @@ class MainActivity : androidx.activity.ComponentActivity() {
         val type = lockdown.queryType()
         if (type != "com.apple.mobile.lockdown") log("Unexpected QueryType: $type")
         val udid = lockdown.getValue("UniqueDeviceID") as String
+        currentUdid = udid
         if (!quiet) log("${lockdown.getValue("DeviceName")}, iOS ${lockdown.getValue("ProductVersion")}")
 
         var record = store.load(udid)
@@ -755,6 +761,17 @@ class MainActivity : androidx.activity.ComponentActivity() {
     internal var pendingArtworkOnly = false
 
     // ---------------------------------------------------------------- packages  (functions in Packages.kt)
+    /** Covers: the album waiting on the image picker, and its command queue. */
+    /** The connected device's UDID (set when a lockdown session opens); keys the loaded music library. */
+    @Volatile internal var currentUdid: String? = null
+
+    internal var pendingCover: Pair<java.util.concurrent.LinkedBlockingQueue<CoverCmd>, CoverAlbum>? = null
+    internal val pickCoverImage = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val (cmds, album) = pendingCover ?: return@registerForActivityResult
+        pendingCover = null
+        cmds.offer(if (uri == null) CoverCmd.Show else CoverCmd.Image(album, uri))
+    }
+
     internal var pendingDebDevice: Pair<UsbDevice, PackageState>? = null
     internal val pickDeb = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val (device, state) = pendingDebDevice ?: return@registerForActivityResult

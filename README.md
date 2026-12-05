@@ -84,9 +84,15 @@ Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/rele
   files under temporary names first, keeps the current ones as .backup, then swaps them in
 - **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
   to free space on the device (identical covers are compressed once)
+- **Add or replace covers** (Album Art): give an album already on the device a new cover, from an image on
+  the phone or from the covers inside its song files, through the device's own sync service
+- **Loaded music library:** the library database is read once and reused until it changes on the device
+  (Load, Reload and Clear under the Library header)
 - **Install Packages** (jailbroken, AFC2, Cydia): installs AppSync Unified (bundled, the official 116.0
   rootful package), MobileTerminal 520-2 (bundled) or any Cydia `.deb` from the phone, by copying it into Cydia's AutoInstall folder and
   restarting. Warns about conflicts, missing dependencies and rootless packages first
+- **Moist Repo** (jailbroken, AFC2, Cydia): adds the Moist repo (`http://cydia.dannyhand.us/`) to Cydia's
+  sources as its own `moist.list`, or removes it again. Refresh Sources in Cydia afterwards.
 - **Root certificates:** fixes Safari's "certificate for this server is invalid" on old iOS by installing a
   profile of current root certificates (Let's Encrypt, Google, DigiCert, Sectigo and others), over USB or
   from Safari over Wi-Fi. Also warns if the device's date is wrong, which causes the same error.
@@ -216,10 +222,12 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Album art: back up only | ✅ | |
 | Album art: restore only | ✅ | 10,814 files; the current artwork can be backed up first |
 | Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
+| Album art: add or replace covers | ✅ | From a picked image (6 songs, after a backup with artwork) and from the covers inside the song files (13 songs); covers appear in Music as they arrive |
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
 | Certificates over Wi-Fi | ✅ | Installed from Safari |
 | Install Packages | ✅ | AppSync Unified and MobileTerminal 520-2 (bundled), and .debs from the phone |
+| Moist Repo | ✅ | Add to and remove from Cydia |
 | Save activity log | ✅ | |
 | Stop button and progress | ✅ | |
 
