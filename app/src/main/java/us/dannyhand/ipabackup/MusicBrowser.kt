@@ -214,6 +214,8 @@ internal fun MainActivity.loadMusicLibrary(afc: AfcClient, playlists: MutableLis
         } catch (e: Exception) {
             log("Couldn't read the music library: ${e.message}")
             null
+        } finally {
+            file.parentFile?.deleteRecursively() // a 180 MB working copy; the loaded copy stays
         }
     }
     // iPhone OS 3 / iOS 4: two SQLite files that belong together.

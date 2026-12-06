@@ -150,6 +150,7 @@ internal const val ARTWORK_ORIGINAL_SUFFIX = "_268500717.jpg"
 internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long?) {
     val actions = listOf(
         "Add or replace covers…" to { startCovers(device) },
+        "Find unused artwork…" to { startUnusedArtwork(device) },
         "Back up artwork only" + (artSize?.let { " (${humanSize(it)})" } ?: "") to { runArtworkBackup(device) },
         "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
         "Compress covers over ${ARTWORK_MAX_BYTES / 1024} KB" to { confirmArtworkCompress(device, limit = null) },
@@ -292,23 +293,39 @@ internal fun MainActivity.confirmArtworkCompress(device: UsbDevice, limit: Int?)
  * Recompresses [bytes] (a JPEG) to at most [max] bytes: same size in pixels at falling JPEG quality,
  * and only if quality 40 isn't enough, scaled down in 15% steps. Null if it can't be decoded.
  */
+/** Covers are never scaled below this many pixels on their shorter side (smaller ones keep their size). */
+internal const val ARTWORK_MIN_SIDE = 600
+
+/**
+ * Re-encodes a cover to at most [max] bytes: lower JPEG quality first, then smaller in steps, but never below
+ * [ARTWORK_MIN_SIDE] px on the shorter side (a cover already under that is never scaled at all). The whole image
+ * is kept (scaled, never cropped). If [max] can't be reached at that size, returns the smallest version made
+ * there, as long as it's smaller than the original; null if nothing smaller came out (the cover is left alone).
+ */
 internal fun shrinkJpeg(bytes: ByteArray, max: Int): ByteArray? {
     var bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    var best: ByteArray? = null
     try {
         while (true) {
             for (q in intArrayOf(90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40)) {
                 val out = java.io.ByteArrayOutputStream()
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
                 if (out.size() <= max) return out.toByteArray()
+                if (best == null || out.size() < best.size) best = out.toByteArray()
             }
-            if (bmp.width < 64) return null
-            val smaller = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * 0.85).toInt(), (bmp.height * 0.85).toInt(), true)
+            val side = minOf(bmp.width, bmp.height)
+            if (side <= ARTWORK_MIN_SIDE) break
+            // 85% each step, stopping exactly at the minimum instead of going under it.
+            val scale = maxOf(0.85, ARTWORK_MIN_SIDE.toDouble() / side)
+            val smaller = android.graphics.Bitmap.createScaledBitmap(bmp,
+                maxOf(1, Math.round(bmp.width * scale).toInt()), maxOf(1, Math.round(bmp.height * scale).toInt()), true)
             bmp.recycle()
             bmp = smaller
         }
     } finally {
         bmp.recycle()
     }
+    return best?.takeIf { it.size < bytes.size }
 }
 
 internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, backupFirst: Boolean) {
@@ -318,6 +335,20 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
         withService(mux, lockdown, AfcClient.SERVICE) { s ->
             val afc = AfcClient(s)
             if (backupFirst) { log("Backing up the artwork first…"); zipArtwork(afc, lockdown.deviceName, " (before compress)") }
+            // Which song or album each cover belongs to, so the list of changed covers names them.
+            val owners = runCatching { coverOwners(afc) }.onFailure { log("(couldn't read the library to name the covers: ${it.message})") }
+                .getOrDefault(emptyMap())
+            val report = ArrayList<String>()
+            fun dims(b: ByteArray): String {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size, o)
+                return "${o.outWidth}×${o.outHeight}"
+            }
+            fun ownerOf(path: String): String {
+                val folder = path.substringBeforeLast('/').substringAfterLast('/').toIntOrNull(16) ?: -1
+                val base = path.substringAfterLast('/').substringBefore('_')
+                return owners[folder to base] ?: path.substringAfterLast('/')
+            }
             log("Finding large covers…")
             val big = ArrayList<Pair<String, Long>>()
             var seen = 0
@@ -341,6 +372,13 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             var before = 0L
             var after = 0L
             val replacements = ArrayList<Pair<String, ByteArray>>()
+            fun flush() {
+                if (replacements.isEmpty()) return
+                AfcSafeRestore.replaceFiles(afc, replacements.map { (p, b) -> p to { b.inputStream() } })
+                changed += replacements.size
+                replacements.forEach { (p, _) -> runCatching { afc.remove(p + AfcSafeRestore.BACKUP_SUFFIX) } }
+                replacements.clear()
+            }
             // The same cover is often stored once per album or song (identical files under different names):
             // compress each distinct image once.
             val done = HashMap<String, ByteArray>()
@@ -351,7 +389,14 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
                 if (orig.size < 2 || orig[0] != 0xFF.toByte() || orig[1] != 0xD8.toByte()) { log("  skipped $name: not a JPEG"); continue }
                 val key = java.security.MessageDigest.getInstance("MD5").digest(orig).joinToString("") { "%02x".format(it) }
                 val small = done[key] ?: shrinkJpeg(orig, ARTWORK_MAX_BYTES)?.also { done[key] = it }
-                if (small == null) { log("  skipped $name: couldn't decode it"); continue }
+                if (small == null) {
+                    log("  left ${ownerOf(path)} as it is (it couldn't be decoded, or can't get smaller without going under ${ARTWORK_MIN_SIDE}×$ARTWORK_MIN_SIDE)")
+                    report += "LEFT AS IS\t${ownerOf(path)}\t${runCatching { dims(orig) }.getOrDefault("?")}\t${humanSize(size)}\t$path"
+                    continue
+                }
+                report += "${ownerOf(path)}\t${runCatching { dims(orig) }.getOrDefault("?")} → ${runCatching { dims(small) }.getOrDefault("?")}\t" +
+                    "${humanSize(size)} → ${humanSize(small.size.toLong())}\t$path"
+                if (report.size <= 15) log("  ${ownerOf(path)}: ${humanSize(size)} → ${humanSize(small.size.toLong())}")
                 if (limit != null) {
                     runCatching { saveBytes("${i + 1} before - $name", testFolder, orig) }
                     runCatching { saveBytes("${i + 1} after - $name", testFolder, small) }
@@ -362,14 +407,18 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
                 after += small.size
                 replacements += path to small
                 // Write in batches so memory stays small; each batch is swapped in with the safe rename.
-                if (replacements.size >= 50 || i == todo.lastIndex) {
-                    AfcSafeRestore.replaceFiles(afc, replacements.map { (p, b) -> p to { b.inputStream() } })
-                    changed += replacements.size
-                    replacements.forEach { (p, _) -> runCatching { afc.remove(p + AfcSafeRestore.BACKUP_SUFFIX) } }
-                    replacements.clear()
-                }
+                if (replacements.size >= 50) flush()
             }
+            // The last batch (written here even when the last cover was skipped).
+            flush()
             log("Compressed $changed cover${if (changed == 1) "" else "s"}: ${humanSize(before)} → ${humanSize(after)} (saved ${humanSize(before - after)}) ✓")
+            if (report.isNotEmpty()) runCatching {
+                val body = "Covers changed by IPA Backup's compress on $stamp (${lockdown.deviceName}).\n" +
+                    "Song or album\tSize in pixels\tFile size\tFile on the iPod\n" + report.joinToString("\n") + "\n"
+                val t = IpaSaver(this).create(IpaSaver.clean("Compressed Covers (${lockdown.deviceName})-$stamp") + ".txt", LISTS_SUBFOLDER)
+                try { t.stream.write(body.toByteArray()); t.commit(); log("The full list of changed covers: ${t.location}") }
+                catch (e: Exception) { t.discard(); throw e }
+            }.onFailure { log("(couldn't save the list of changed covers: ${it.message})") }
             if (limit != null) log("Before/after copies: Download/${IpaSaver.FOLDER}/$testFolder")
         }
         if (changed > 0) {
@@ -377,4 +426,32 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             if (limit != null) log("Then open those albums in Music (album list and Now Playing) and check the covers still show.")
         }
     }
+}
+
+/**
+ * Cover file location (folder byte, name) → the first song using it ("Artist - Album - Song"), or the album
+ * ("Album (album cover)") when only an album points at it. From the music library (the loaded copy if current).
+ */
+internal fun MainActivity.coverOwners(afc: AfcClient): Map<Pair<Int, String>, String> {
+    val dbFile = libraryCopy(afc, "covernames") ?: return emptyMap()
+    val byId = HashMap<String, String>()
+    try {
+        android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
+            db.rawQuery("SELECT e.artwork_cache_id, e.title, a.album, ar.item_artist FROM item_extra e JOIN item i USING (item_pid) " +
+                "LEFT JOIN album a ON a.album_pid = i.album_pid LEFT JOIN item_artist ar ON ar.item_artist_pid = i.item_artist_pid " +
+                "WHERE e.artwork_cache_id <> 0", null).use { c ->
+                while (c.moveToNext()) byId.putIfAbsent(c.getLong(0).toString(),
+                    listOf(c.getString(3), c.getString(2), c.getString(1)).filter { !it.isNullOrBlank() }.joinToString(" - "))
+            }
+            runCatching {
+                db.rawQuery("SELECT artwork_cache_id, album FROM album WHERE artwork_cache_id <> 0", null).use { c ->
+                    while (c.moveToNext()) byId.putIfAbsent(c.getLong(0).toString(), "${c.getString(1)} (album cover)")
+                }
+            }
+        }
+    } finally {
+        dbFile.parentFile?.deleteRecursively()
+    }
+    return byId.entries.associate { (id, name) -> us.dannyhand.ipabackup.music.ArtworkNames.of(id).let { it.folder to it.name } to name }
 }

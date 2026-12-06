@@ -236,11 +236,18 @@ internal fun MainActivity.showPicker(device: UsbDevice, apps: List<InstallationP
     val view = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(pad, pad / 2, pad, 0)
+        addView(com.google.android.material.button.MaterialButton(this@showPicker, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "Save a list of these apps…"
+            setOnClickListener { pickerDialog?.dismiss(); startAppList(device, apps) }
+        })
         addView(skipBox)
         addView(dataBox)
         addView(iconBox)
         addView(autoBox)
-        addView(list, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.5).toInt()))
+        // Half the screen, less the "Save a list" button above it (which pushed the bottom of the list off the dialog).
+        addView(list, LinearLayout.LayoutParams(-1,
+            (resources.displayMetrics.heightPixels * 0.5 - 64 * resources.displayMetrics.density).toInt()))
     }
 
     fun start(chosen: List<InstallationProxy.App>) {

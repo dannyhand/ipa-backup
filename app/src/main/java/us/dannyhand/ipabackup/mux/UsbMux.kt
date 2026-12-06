@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class UsbMux(
     private val usb: AppleUsbTransport,
-    private val log: (String) -> Unit = {},
+    internal val log: (String) -> Unit = {},
 ) : Closeable {
 
     companion object {
