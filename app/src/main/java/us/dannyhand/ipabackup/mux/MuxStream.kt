@@ -16,9 +16,24 @@ class MuxStream internal constructor(
     val dport: Int,
 ) : ByteConnection {
 
-    private companion object {
-        val EOF = ByteArray(0)
-        const val CHUNK = 16000
+    companion object {
+        private val EOF = ByteArray(0)
+        private const val CHUNK = 16000
+
+        /**
+         * The new bytes of a segment starting at [seq] when [expected] is the next sequence number wanted:
+         * the whole segment, its unseen tail, empty (all seen before), or null (it starts past a gap).
+         * Sequence numbers wrap at 2^32, which Int subtraction handles.
+         */
+        internal fun freshPart(expected: Int, seq: Int, payload: ByteArray): ByteArray? {
+            val offset = expected - seq
+            return when {
+                offset == 0 -> payload
+                offset < 0 -> null
+                offset >= payload.size -> ByteArray(0)
+                else -> payload.copyOfRange(offset, payload.size)
+            }
+        }
     }
 
     private var txSeq = 0
@@ -57,7 +72,7 @@ class MuxStream internal constructor(
                 inbox.offer(EOF)
             }
             flags and UsbMux.TH_FIN != 0 -> {
-                if (payload.isNotEmpty()) inbox.offer(payload)
+                inOrder(seq, payload)?.let { if (it.isNotEmpty()) inbox.offer(it) }
                 closed = true
                 connected.countDown()
                 inbox.offer(EOF)
@@ -69,11 +84,33 @@ class MuxStream internal constructor(
                 connected.countDown()
             }
             payload.isNotEmpty() -> {
-                txAck += payload.size
-                inbox.offer(payload)
+                inOrder(seq, payload)?.let { if (it.isNotEmpty()) inbox.offer(it) }
                 sendTcp(UsbMux.TH_ACK, null)  // ack every packet; simple, keeps the device's window open
             }
         }
+    }
+
+    /**
+     * The part of a segment that's new, by its sequence number, advancing [txAck] past it. The device can send
+     * a segment again (e.g. when an ack was slow during a long transfer); passing the repeat on would shift every
+     * later reply by its length (seen as "Bad AFC magic" with the middle of an earlier reply in its place). Bytes
+     * already received are dropped; a segment that starts beyond what's been received (a gap) is dropped whole
+     * and the ack sent back asks for the missing data again.
+     */
+    private fun inOrder(seq: Int, payload: ByteArray): ByteArray? {
+        val fresh = freshPart(txAck, seq, payload)
+        when {
+            fresh == null -> duplicates("a gap of ${seq - txAck} bytes; asked for them again")
+            fresh.isEmpty() -> duplicates("a repeat of ${payload.size} bytes already received; dropped")
+            fresh.size < payload.size -> duplicates("${payload.size - fresh.size} repeated bytes at the start of a segment; dropped")
+        }
+        if (fresh != null) txAck += fresh.size
+        return fresh
+    }
+
+    private var duplicateNotes = 0
+    private fun duplicates(what: String) {
+        if (duplicateNotes++ < 5) mux.log("(USB connection to port $dport: $what)")
     }
 
     internal fun awaitConnected(timeoutMs: Long) {

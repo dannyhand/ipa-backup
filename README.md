@@ -226,7 +226,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
 | Album art: add or replace covers | ✅ | From a picked image (6 songs, after a backup with artwork) and from the covers inside the song files (13 songs); covers appear in Music as they arrive |
 | Library › List | ✅ | Artist - Album - Song and Artist - Album, with and missing album art; .txt and .csv |
-| Back Up Apps › Save a list | ✅ | Title - Version - Package Name, 50 apps |
+| Back Up Apps › Save a list | ✅ | Title - Version - Package Name and with Publisher (47 of 50 found), 50 apps |
 | Clean up | ✅ | |
 | Certificates over USB | ✅ | Fixes Safari's "certificate is invalid" error |
 | Certificates over Wi-Fi | ✅ | Installed from Safari |

@@ -32,6 +32,7 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             val dbFile = libraryCopy(afc, "unusedart") ?: run { log("No music library found on the device."); return@withService }
             val listed = HashMap<Pair<Int, String>, String>() // (folder byte, name) → cache_id
             val used = HashSet<String>()
+            var elsewhere: Map<String, String> = emptyMap() // number → first "table.column" holding it
             var songRefsRead = false // whether the songs' own cover references (item_extra) could be read
             try {
                 android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, // our private copy
@@ -50,6 +51,9 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                         if (t == "item_extra") songRefsRead = true
                     }
                     db.rawQuery("SELECT item_pid FROM item", null).use { c -> while (c.moveToNext()) used += c.getLong(0).toString() }
+                    // Anything else in the database that holds a cover's number (albums, playlists, chapters…):
+                    // a cover only counts as unused when its number turns up nowhere else at all.
+                    elsewhere = numbersElsewhere(db)
                 }
             } finally {
                 dbFile.parentFile?.deleteRecursively()
@@ -60,6 +64,8 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             if (!songRefsRead) log("Couldn't read which covers the songs use; only checking for files the library doesn't list.")
 
             val folders = runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList()).sorted()
+            val onDisk = HashSet<Pair<Int, String>>()
+            val keptBy = HashMap<String, Int>() // covers kept only because some other table mentions their number
             val a = ArrayList<UnusedCover>()
             val b = ArrayList<UnusedCover>()
             for ((i, folder) in folders.withIndex()) {
@@ -69,16 +75,30 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                 val names = runCatching { afc.readDir(dir) }.getOrDefault(emptyList())
                 for ((base, files) in names.filter { '_' in it && !it.endsWith(us.dannyhand.ipabackup.afc.AfcSafeRestore.BACKUP_SUFFIX) }.groupBy { it.substringBefore('_') }) {
                     totalCovers++
+                    onDisk += byte to base
                     val id = listed[byte to base]
                     val kind = when {
                         id == null -> a
-                        judgeUnused && ArtworkNames.owner(id) !in used -> b
+                        judgeUnused && ArtworkNames.owner(id) !in used -> {
+                            val where = elsewhere[ArtworkNames.owner(id)] ?: elsewhere[id]
+                            if (where != null) { keptBy.merge(where, 1, Int::plus); continue }
+                            b
+                        }
                         else -> continue
                     }
                     val sized = files.map { f -> "$dir/$f" to (runCatching { afc.stat("$dir/$f").size }.getOrDefault(0L)) }
                     kind += UnusedCover(folder, base, sized)
                 }
             }
+            // The check that matters after a delete: covers the library still uses must still have their files.
+            if (judgeUnused) {
+                val missing = listed.entries.count { (loc, id) ->
+                    loc !in onDisk && (ArtworkNames.owner(id) in used || elsewhere.containsKey(ArtworkNames.owner(id)) || elsewhere.containsKey(id))
+                }
+                log("Covers in use with no files on the iPod: $missing" + if (missing == 0) " ✓" else " (those songs or albums show no cover)")
+            }
+            if (keptBy.isNotEmpty()) log("Kept as in use (their numbers appear elsewhere in the library): " +
+                keptBy.entries.sortedByDescending { it.value }.joinToString { "${it.value} in ${it.key}" })
             notListed = a
             unused = b
             log("$totalCovers covers in ${folders.size} folders: ${a.size} not listed in the library (${humanSize(a.sumOf { it.size })}), " +
@@ -186,4 +206,33 @@ private fun MainActivity.runUnusedArtwork(device: UsbDevice, covers: List<Unused
             }
         }
     }
+}
+
+/**
+ * Every ID stored in the library outside the artwork tables (columns named like pid, *_id, artwork, cache, token),
+ * with the first table.column it was seen in. Short all-digit text counts too (some IDs are stored as text).
+ */
+private fun numbersElsewhere(db: android.database.sqlite.SQLiteDatabase): Map<String, String> {
+    val out = HashMap<String, String>()
+    val skip = setOf("artwork_info", "artwork_conversion", "artwork_free_list", "entity_revision")
+    val tables = db.rawQuery("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", null).use { c ->
+        generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList()
+    }.filter { it !in skip && !it.startsWith("item_search") }
+    val number = Regex("-?\\d{1,20}")
+    val idColumn = Regex("(?i)(pid|artwork|cache|token|_id$|^id$)")
+    for (t in tables) {
+        val cols = runCatching {
+            db.rawQuery("PRAGMA table_info(\"$t\")", null).use { c -> generateSequence { if (c.moveToNext()) c.getString(1) else null }.toList() }
+        }.getOrDefault(emptyList())
+        // Only columns that hold IDs: plain numbers (years, track numbers, counts) would match small cover numbers by chance.
+        for (col in cols.filter { idColumn.containsMatchIn(it) }) runCatching {
+            db.rawQuery("SELECT DISTINCT \"$col\" FROM \"$t\" WHERE typeof(\"$col\") IN ('integer', 'text')", null).use { c ->
+                while (c.moveToNext()) {
+                    val v = c.getString(0) ?: continue
+                    if (v.length <= 21 && number.matches(v) && v != "0") out.putIfAbsent(v, "$t.$col")
+                }
+            }
+        }
+    }
+    return out
 }
