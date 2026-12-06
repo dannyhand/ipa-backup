@@ -86,6 +86,8 @@ Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/rele
   files under temporary names first, keeps the current ones as .backup, then swaps them in
 - **Artwork:** back up or restore just the album artwork, and shrink oversized covers to 75 KB or less
   to free space on the device (identical covers are compressed once)
+- **Find unused artwork** (Album Art): finds cover files no song, album or anything else in the library uses (often left
+  behind by deleted or replaced songs) and backs them up and/or deletes them; the log confirms every song still has its cover file
 - **Add or replace covers** (Album Art): give an album already on the device a new cover, from an image on
   the phone or from the covers inside its song files, through the device's own sync service
 - **Loaded music library:** the library database is read once and reused until it changes on the device
@@ -225,6 +227,7 @@ On an iPod Touch 4th gen, iOS 6.1.6, jailbroken (AFC2). Other devices and iOS ve
 | Album art: restore only | ✅ | 10,814 files; the current artwork can be backed up first |
 | Album art: compress covers to 75 KB | ✅ | 2,995 covers, 432.5 MB → 199.7 MB; covers still show in the album list and Now Playing |
 | Album art: add or replace covers | ✅ | From a picked image (6 songs, after a backup with artwork) and from the covers inside the song files (13 songs); covers appear in Music as they arrive |
+| Album art: find unused artwork | ✅ | 3,604 leftover covers (196.5 MB) deleted; every song kept its cover |
 | Library › List | ✅ | Artist - Album - Song and Artist - Album, with and missing album art; .txt and .csv |
 | Back Up Apps › Save a list | ✅ | Title - Version - Package Name and with Publisher (47 of 50 found), 50 apps |
 | Clean up | ✅ | |
