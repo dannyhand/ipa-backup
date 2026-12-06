@@ -245,7 +245,9 @@ internal fun MainActivity.showPicker(device: UsbDevice, apps: List<InstallationP
         addView(dataBox)
         addView(iconBox)
         addView(autoBox)
-        addView(list, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.5).toInt()))
+        // Half the screen, less the "Save a list" button above it (which pushed the bottom of the list off the dialog).
+        addView(list, LinearLayout.LayoutParams(-1,
+            (resources.displayMetrics.heightPixels * 0.5 - 64 * resources.displayMetrics.density).toInt()))
     }
 
     fun start(chosen: List<InstallationProxy.App>) {
