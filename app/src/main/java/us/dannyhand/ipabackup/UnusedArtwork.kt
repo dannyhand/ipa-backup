@@ -121,8 +121,8 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                 log("Songs on the iPod whose cover file is missing: ${missing.size}" + if (missing.isEmpty()) " ✓" else "")
                 val other = listed.entries.count { (loc, id) -> loc !in onDisk && sources[ArtworkNames.owner(id)].let { it != "song" && it != "item pid" } }
                 if (other > 0) log("  ($other other entries have no files either: album and composer entries, and covers of songs no longer on the iPod. Normal.)")
-                // A report to check by eye: songs said to have no cover file, and unused entries with how they're stored.
-                runCatching {
+                // A report to check by eye, only when a song is missing its cover file (the case worth looking into).
+                if (missing.isNotEmpty()) runCatching {
                     val sb = StringBuilder("Artwork diagnostics, ${fileStamp()} (${lockdown.deviceName})\n")
                     sb.append("Covers on the iPod: $totalCovers; listed in artwork_info: ${listed.size}; referenced numbers: ${used.size}\n")
                     sb.append("artwork_info storage as format:length@offset\n\n")
