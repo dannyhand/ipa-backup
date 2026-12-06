@@ -34,6 +34,10 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             val used = HashSet<String>()
             var elsewhere: Map<String, String> = emptyMap() // number → first "table.column" holding it
             var songRefsRead = false // whether the songs' own cover references (item_extra) could be read
+            // Diagnostics: where each referenced number comes from, and how artwork_info stores each entry.
+            val sources = HashMap<String, String>() // number → "song" / "album" / "album artist" / "composer" / "item pid"
+            val songNames = HashMap<String, String>() // song cover number → "Artist - Album - Title"
+            val storage = HashMap<String, String>() // cache_id → "format:length@offset, …"
             try {
                 android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, // our private copy
                     android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
@@ -44,13 +48,32 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                             listed[loc.folder to loc.name] = id
                         }
                     }
-                    for (t in listOf("item_extra", "album", "album_artist", "composer")) runCatching {
+                    for ((t, label) in listOf("item_extra" to "song", "album" to "album", "album_artist" to "album artist", "composer" to "composer")) runCatching {
                         db.rawQuery("SELECT DISTINCT artwork_cache_id FROM $t WHERE artwork_cache_id <> 0", null).use { c ->
-                            while (c.moveToNext()) used += c.getLong(0).toString()
+                            while (c.moveToNext()) { val v = c.getLong(0).toString(); used += v; sources.putIfAbsent(v, label) }
                         }
                         if (t == "item_extra") songRefsRead = true
                     }
-                    db.rawQuery("SELECT item_pid FROM item", null).use { c -> while (c.moveToNext()) used += c.getLong(0).toString() }
+                    db.rawQuery("SELECT item_pid FROM item", null).use { c ->
+                        while (c.moveToNext()) { val v = c.getLong(0).toString(); used += v; sources.putIfAbsent(v, "item pid") }
+                    }
+                    runCatching {
+                        db.rawQuery("SELECT e.artwork_cache_id, e.title, a.album, ar.item_artist FROM item_extra e JOIN item i USING (item_pid) " +
+                            "LEFT JOIN album a ON a.album_pid = i.album_pid LEFT JOIN item_artist ar ON ar.item_artist_pid = i.item_artist_pid " +
+                            "WHERE e.artwork_cache_id <> 0", null).use { c ->
+                            while (c.moveToNext()) songNames.putIfAbsent(c.getLong(0).toString(),
+                                listOf(c.getString(3), c.getString(2), c.getString(1)).filter { !it.isNullOrBlank() }.joinToString(" - "))
+                        }
+                    }
+                    runCatching {
+                        db.rawQuery("SELECT cache_id, format_id, length, offset FROM artwork_info", null).use { c ->
+                            while (c.moveToNext()) {
+                                val id = c.getString(0) ?: continue
+                                val part = "${c.getLong(1)}:${c.getLong(2)}@${c.getLong(3)}"
+                                storage[id] = storage[id]?.let { "$it, $part" } ?: part
+                            }
+                        }
+                    }
                     // Anything else in the database that holds a cover's number (albums, playlists, chapters…):
                     // a cover only counts as unused when its number turns up nowhere else at all.
                     elsewhere = numbersElsewhere(db)
@@ -92,10 +115,31 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             }
             // The check that matters after a delete: covers the library still uses must still have their files.
             if (judgeUnused) {
-                val missing = listed.entries.count { (loc, id) ->
+                val missing = listed.entries.filter { (loc, id) ->
                     loc !in onDisk && (ArtworkNames.owner(id) in used || elsewhere.containsKey(ArtworkNames.owner(id)) || elsewhere.containsKey(id))
                 }
-                log("Covers in use with no files on the iPod: $missing" + if (missing == 0) " ✓" else " (those songs or albums show no cover)")
+                log("Covers in use with no files on the iPod: ${missing.size}" + if (missing.isEmpty()) " ✓" else "")
+                if (missing.isNotEmpty()) {
+                    val bySource = missing.groupingBy { (_, id) -> sources[ArtworkNames.owner(id)] ?: elsewhere[ArtworkNames.owner(id)] ?: "?" }.eachCount()
+                    log("  by what uses them: " + bySource.entries.sortedByDescending { it.value }.joinToString { "${it.value} ${it.key}" })
+                }
+                // A report to check by eye: songs said to have no cover file, and unused entries with how they're stored.
+                runCatching {
+                    val sb = StringBuilder("Artwork diagnostics, ${fileStamp()} (${lockdown.deviceName})\n")
+                    sb.append("Covers on the iPod: $totalCovers; listed in artwork_info: ${listed.size}; referenced numbers: ${used.size}\n")
+                    sb.append("artwork_info storage as format:length@offset\n\n")
+                    sb.append("In use, but no file under the expected name (first 40):\n")
+                    for ((loc, id) in missing.take(40)) sb.append("  cache_id $id (${sources[ArtworkNames.owner(id)] ?: elsewhere[ArtworkNames.owner(id)] ?: "?"})" +
+                        " ${songNames[id] ?: ""} — expected ${"%02x".format(loc.first)}/${loc.second}_* — ${storage[id] ?: "?"}\n")
+                    sb.append("\nOn the iPod, listed, but nothing found using them (first 40):\n")
+                    for (cv in b.take(40)) {
+                        val id = listed[cv.folder.toInt(16) to cv.base] ?: "?"
+                        sb.append("  cache_id $id — ${cv.folder}/${cv.base} (${cv.files.size} files, ${humanSize(cv.size)}) — ${storage[id] ?: "?"}\n")
+                    }
+                    val t = IpaSaver(this).create(IpaSaver.clean("Artwork Diagnostics (${lockdown.deviceName})-${fileStamp()}") + ".txt", LISTS_SUBFOLDER)
+                    try { t.stream.write(sb.toString().toByteArray()); t.commit(); log("Details saved: ${t.location}") }
+                    catch (e: Exception) { t.discard(); throw e }
+                }.onFailure { log("(couldn't save the details: ${it.message})") }
             }
             if (keptBy.isNotEmpty()) log("Kept as in use (their numbers appear elsewhere in the library): " +
                 keptBy.entries.sortedByDescending { it.value }.joinToString { "${it.value} in ${it.key}" })
