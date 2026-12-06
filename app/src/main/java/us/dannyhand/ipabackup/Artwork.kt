@@ -150,6 +150,7 @@ internal const val ARTWORK_ORIGINAL_SUFFIX = "_268500717.jpg"
 internal fun MainActivity.showArtworkMenu(device: UsbDevice, artSize: Long?) {
     val actions = listOf(
         "Add or replace covers…" to { startCovers(device) },
+        "Find unused artwork…" to { startUnusedArtwork(device) },
         "Back up artwork only" + (artSize?.let { " (${humanSize(it)})" } ?: "") to { runArtworkBackup(device) },
         "Restore artwork only…" to { pendingArtworkOnly = true; pendingLibDevice = device; pickLibZip.launch(arrayOf("application/zip", "*/*")) },
         "Compress covers over ${ARTWORK_MAX_BYTES / 1024} KB" to { confirmArtworkCompress(device, limit = null) },
@@ -292,23 +293,39 @@ internal fun MainActivity.confirmArtworkCompress(device: UsbDevice, limit: Int?)
  * Recompresses [bytes] (a JPEG) to at most [max] bytes: same size in pixels at falling JPEG quality,
  * and only if quality 40 isn't enough, scaled down in 15% steps. Null if it can't be decoded.
  */
+/** Covers are never scaled below this many pixels on their shorter side (smaller ones keep their size). */
+internal const val ARTWORK_MIN_SIDE = 600
+
+/**
+ * Re-encodes a cover to at most [max] bytes: lower JPEG quality first, then smaller in steps, but never below
+ * [ARTWORK_MIN_SIDE] px on the shorter side (a cover already under that is never scaled at all). The whole image
+ * is kept (scaled, never cropped). If [max] can't be reached at that size, returns the smallest version made
+ * there, as long as it's smaller than the original; null if nothing smaller came out (the cover is left alone).
+ */
 internal fun shrinkJpeg(bytes: ByteArray, max: Int): ByteArray? {
     var bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    var best: ByteArray? = null
     try {
         while (true) {
             for (q in intArrayOf(90, 85, 80, 75, 70, 65, 60, 55, 50, 45, 40)) {
                 val out = java.io.ByteArrayOutputStream()
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, q, out)
                 if (out.size() <= max) return out.toByteArray()
+                if (best == null || out.size() < best.size) best = out.toByteArray()
             }
-            if (bmp.width < 64) return null
-            val smaller = android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * 0.85).toInt(), (bmp.height * 0.85).toInt(), true)
+            val side = minOf(bmp.width, bmp.height)
+            if (side <= ARTWORK_MIN_SIDE) break
+            // 85% each step, stopping exactly at the minimum instead of going under it.
+            val scale = maxOf(0.85, ARTWORK_MIN_SIDE.toDouble() / side)
+            val smaller = android.graphics.Bitmap.createScaledBitmap(bmp,
+                maxOf(1, Math.round(bmp.width * scale).toInt()), maxOf(1, Math.round(bmp.height * scale).toInt()), true)
             bmp.recycle()
             bmp = smaller
         }
     } finally {
         bmp.recycle()
     }
+    return best?.takeIf { it.size < bytes.size }
 }
 
 internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, backupFirst: Boolean) {
@@ -341,6 +358,13 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
             var before = 0L
             var after = 0L
             val replacements = ArrayList<Pair<String, ByteArray>>()
+            fun flush() {
+                if (replacements.isEmpty()) return
+                AfcSafeRestore.replaceFiles(afc, replacements.map { (p, b) -> p to { b.inputStream() } })
+                changed += replacements.size
+                replacements.forEach { (p, _) -> runCatching { afc.remove(p + AfcSafeRestore.BACKUP_SUFFIX) } }
+                replacements.clear()
+            }
             // The same cover is often stored once per album or song (identical files under different names):
             // compress each distinct image once.
             val done = HashMap<String, ByteArray>()
@@ -351,7 +375,7 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
                 if (orig.size < 2 || orig[0] != 0xFF.toByte() || orig[1] != 0xD8.toByte()) { log("  skipped $name: not a JPEG"); continue }
                 val key = java.security.MessageDigest.getInstance("MD5").digest(orig).joinToString("") { "%02x".format(it) }
                 val small = done[key] ?: shrinkJpeg(orig, ARTWORK_MAX_BYTES)?.also { done[key] = it }
-                if (small == null) { log("  skipped $name: couldn't decode it"); continue }
+                if (small == null) { log("  left $name as it is (it couldn't be decoded, or can't get smaller without going under ${ARTWORK_MIN_SIDE}×$ARTWORK_MIN_SIDE)"); continue }
                 if (limit != null) {
                     runCatching { saveBytes("${i + 1} before - $name", testFolder, orig) }
                     runCatching { saveBytes("${i + 1} after - $name", testFolder, small) }
@@ -362,13 +386,10 @@ internal fun MainActivity.runArtworkCompress(device: UsbDevice, limit: Int?, bac
                 after += small.size
                 replacements += path to small
                 // Write in batches so memory stays small; each batch is swapped in with the safe rename.
-                if (replacements.size >= 50 || i == todo.lastIndex) {
-                    AfcSafeRestore.replaceFiles(afc, replacements.map { (p, b) -> p to { b.inputStream() } })
-                    changed += replacements.size
-                    replacements.forEach { (p, _) -> runCatching { afc.remove(p + AfcSafeRestore.BACKUP_SUFFIX) } }
-                    replacements.clear()
-                }
+                if (replacements.size >= 50) flush()
             }
+            // The last batch (written here even when the last cover was skipped).
+            flush()
             log("Compressed $changed cover${if (changed == 1) "" else "s"}: ${humanSize(before)} → ${humanSize(after)} (saved ${humanSize(before - after)}) ✓")
             if (limit != null) log("Before/after copies: Download/${IpaSaver.FOLDER}/$testFolder")
         }

@@ -1,0 +1,184 @@
+package us.dannyhand.ipabackup
+
+import android.hardware.usb.UsbDevice
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import us.dannyhand.ipabackup.afc.AfcClient
+import us.dannyhand.ipabackup.afc.AfcZipper
+import us.dannyhand.ipabackup.music.ArtworkNames
+
+// Album Art › Find unused artwork: cover files on the device that nothing uses, to back up and delete.
+// Each artwork_info cache_id has its files at a name derived from it (ArtworkNames), so every file can be
+// matched to its row. Two kinds come up:
+//   • not listed: no artwork_info row at all (left behind when a cover was replaced or a song removed)
+//   • unused: listed, but no song, album, album artist or composer points at it any more
+// Only the files go; the database is never written (rows of "unused" covers stay, pointing at nothing).
+
+internal class UnusedCover(val folder: String, val base: String, val files: List<Pair<String, Long>>) {
+    val size get() = files.sumOf { it.second }
+}
+
+internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
+    log("\nLooking for unused artwork…")
+    var notListed = emptyList<UnusedCover>()
+    var unused = emptyList<UnusedCover>()
+    var totalCovers = 0
+    var ok = false
+    runOnDevice(device, after = { if (ok) runOnUiThread { showUnusedArtwork(device, notListed, unused, totalCovers) } }) { mux, lockdown ->
+        withService(mux, lockdown, AfcClient.SERVICE) { s ->
+            val afc = AfcClient(s)
+            val dbFile = libraryCopy(afc, "unusedart") ?: run { log("No music library found on the device."); return@withService }
+            val listed = HashMap<Pair<Int, String>, String>() // (folder byte, name) → cache_id
+            val used = HashSet<String>()
+            try {
+                android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, // our private copy
+                    android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
+                    db.rawQuery("SELECT DISTINCT cache_id FROM artwork_info", null).use { c ->
+                        while (c.moveToNext()) {
+                            val id = c.getString(0) ?: continue
+                            val loc = ArtworkNames.of(id)
+                            listed[loc.folder to loc.name] = id
+                        }
+                    }
+                    for (t in listOf("item_extra", "album", "album_artist", "composer")) runCatching {
+                        db.rawQuery("SELECT DISTINCT artwork_cache_id FROM $t WHERE artwork_cache_id <> 0", null).use { c ->
+                            while (c.moveToNext()) used += c.getLong(0).toString()
+                        }
+                    }
+                    db.rawQuery("SELECT item_pid FROM item", null).use { c -> while (c.moveToNext()) used += c.getLong(0).toString() }
+                }
+            } finally {
+                dbFile.parentFile?.deleteRecursively()
+            }
+            if (listed.isEmpty()) { log("The library lists no artwork, so nothing can be checked against it. Stopping."); return@withService }
+
+            val folders = runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList()).sorted()
+            val a = ArrayList<UnusedCover>()
+            val b = ArrayList<UnusedCover>()
+            for ((i, folder) in folders.withIndex()) {
+                progress(i.toLong(), folders.size.toLong(), "Checking folders")
+                val byte = folder.toIntOrNull(16)?.takeIf { it in 0..255 } ?: continue
+                val dir = "$LIB_ART_DIR/$folder"
+                val names = runCatching { afc.readDir(dir) }.getOrDefault(emptyList())
+                for ((base, files) in names.filter { '_' in it && !it.endsWith(us.dannyhand.ipabackup.afc.AfcSafeRestore.BACKUP_SUFFIX) }.groupBy { it.substringBefore('_') }) {
+                    totalCovers++
+                    val id = listed[byte to base]
+                    val kind = when {
+                        id == null -> a
+                        ArtworkNames.owner(id) !in used -> b
+                        else -> continue
+                    }
+                    val sized = files.map { f -> "$dir/$f" to (runCatching { afc.stat("$dir/$f").size }.getOrDefault(0L)) }
+                    kind += UnusedCover(folder, base, sized)
+                }
+            }
+            notListed = a
+            unused = b
+            log("$totalCovers covers in ${folders.size} folders: ${a.size} not listed in the library (${humanSize(a.sumOf { it.size })}), " +
+                "${b.size} listed but unused (${humanSize(b.sumOf { it.size })}).")
+            ok = true
+        }
+    }
+}
+
+private fun MainActivity.showUnusedArtwork(device: UsbDevice, notListed: List<UnusedCover>, unused: List<UnusedCover>, total: Int) {
+    if (notListed.isEmpty() && unused.isEmpty()) {
+        MaterialAlertDialogBuilder(this).setTitle("Unused Artwork").setMessage("All $total covers are in use.")
+            .setPositiveButton("OK", null).show()
+        return
+    }
+    val pad = (20 * resources.displayMetrics.density).toInt()
+    fun files(list: List<UnusedCover>) = list.sumOf { it.files.size }
+    val boxA = MaterialCheckBox(this).apply {
+        text = "Not listed in the music library: ${notListed.size} covers, ${files(notListed)} files (${humanSize(notListed.sumOf { it.size })})"
+        isChecked = notListed.isNotEmpty(); isEnabled = notListed.isNotEmpty()
+    }
+    val boxB = MaterialCheckBox(this).apply {
+        text = "Listed, but no song or album uses them: ${unused.size} covers, ${files(unused)} files (${humanSize(unused.sumOf { it.size })})"
+        isChecked = false; isEnabled = unused.isNotEmpty()
+    }
+    val keep = MaterialCheckBox(this).apply { text = "Back up to this phone first (Music Library Backups)"; isChecked = true }
+    val warn = (notListed.size + unused.size) * 2 > total
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pad, pad / 2, pad, 0)
+        addView(TextView(this@showUnusedArtwork).apply {
+            textSize = 14f
+            text = "Of $total covers on the iPod, these aren't shown with any song. \"Not listed\" files are leftovers the " +
+                "library doesn't know about (for example covers that were replaced). \"Listed\" ones still have a library entry; " +
+                "deleting their files leaves that entry pointing at nothing, which only matters if a song uses it again." +
+                (if (warn) "\n\n⚠ That's more than half of them, which is unusual. If the library was just restored or synced, " +
+                    "check Music first." else "")
+        })
+        addView(boxA)
+        addView(boxB)
+        addView(keep)
+    }
+    fun chosen() = (if (boxA.isChecked) notListed else emptyList()) + (if (boxB.isChecked) unused else emptyList())
+    val dialog = MaterialAlertDialogBuilder(this)
+        .setTitle("Unused Artwork")
+        .setView(android.widget.ScrollView(this).apply { addView(body) })
+        .setPositiveButton("Delete", null)
+        .setNeutralButton("Back up only", null)
+        .setNegativeButton("Cancel", null)
+        .create()
+    dialog.setOnShowListener {
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener {
+            val c = chosen()
+            if (c.isEmpty()) return@setOnClickListener
+            dialog.dismiss()
+            runUnusedArtwork(device, c, backup = keep.isChecked, delete = true)
+        }
+        dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
+            val c = chosen()
+            if (c.isEmpty()) return@setOnClickListener
+            dialog.dismiss()
+            runUnusedArtwork(device, c, backup = true, delete = false)
+        }
+    }
+    dialog.show()
+}
+
+private fun MainActivity.runUnusedArtwork(device: UsbDevice, covers: List<UnusedCover>, backup: Boolean, delete: Boolean) {
+    val files = covers.flatMap { it.files }
+    log("\n" + listOfNotNull(if (backup) "Backing up" else null, if (delete) "deleting" else null).joinToString(" and ")
+        .replaceFirstChar { it.uppercase() } + " ${covers.size} unused cover(s) (${files.size} files, ${humanSize(files.sumOf { it.second })})…")
+    runOnDevice(device) { mux, lockdown ->
+        withService(mux, lockdown, AfcClient.SERVICE) { s ->
+            val afc = AfcClient(s)
+            if (backup) {
+                // Same layout as an artwork backup, so Album Art › Restore artwork only can put them back.
+                val stamp = fileStamp()
+                val t = IpaSaver(this).create(IpaSaver.clean("Unused Artwork (${lockdown.deviceName})-$stamp") + ".zip", MUSICLIB_SUBFOLDER)
+                try {
+                    val zos = java.util.zip.ZipOutputStream(java.io.BufferedOutputStream(t.stream, 1 shl 16))
+                    zos.setLevel(java.util.zip.Deflater.BEST_SPEED)
+                    val z = AfcZipper(afc, zos)
+                    z.addStoredBytes(("Unused album artwork saved by IPA Backup on $stamp from ${lockdown.deviceName}.\n" +
+                        "Put it back with Library › Album Art › Restore artwork only.\n").toByteArray(), "README.txt")
+                    for ((i, f) in files.withIndex()) {
+                        progress(i.toLong(), files.size.toLong(), "Backing up")
+                        z.addFileIfExists(f.first, f.first.trimStart('/'))
+                    }
+                    zos.finish(); zos.flush()
+                    t.commit()
+                    log("Saved ${t.location} (${z.files} files, ${humanSize(z.bytes)}) ✓")
+                } catch (e: Exception) {
+                    t.discard()
+                    throw e
+                }
+            }
+            if (delete) {
+                var deleted = 0
+                var freed = 0L
+                for ((i, f) in files.withIndex()) {
+                    progress(i.toLong(), files.size.toLong(), "Deleting")
+                    if (runCatching { afc.remove(f.first) }.isSuccess) { deleted++; freed += f.second }
+                }
+                log("Deleted $deleted of ${files.size} file(s), freeing ${humanSize(freed)} ✓")
+            }
+        }
+    }
+}
