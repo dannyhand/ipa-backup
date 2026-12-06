@@ -225,17 +225,27 @@ internal fun MainActivity.showBooksMenu(device: UsbDevice?) {
 }
 
 internal fun MainActivity.prepareBooks(device: UsbDevice?, uris: List<android.net.Uri>) {
-    val books = ArrayList<NewBook>()
-    for (uri in uris) {
-        val (name, _) = docInfo(uri)
-        val bytes = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrElse {
-            log("Can't read $name: ${it.message}"); null
-        } ?: continue
-        val info = BookImport.inspect(bytes, name)
-        if (!info.isPdf && !BookImport.isEpubZip(bytes)) { log("Skipped $name: not an EPUB or PDF."); continue }
-        books += NewBook(name, bytes, info)
-    }
-    if (books.isEmpty()) return
+    // Reading and checking the files can take a while for big PDFs: off the main thread.
+    Thread {
+        val books = ArrayList<NewBook>()
+        for (uri in uris) {
+            val (name, _) = docInfo(uri)
+            try {
+                val bytes = runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes() } }.getOrElse {
+                    log("Can't read $name: ${it.message}"); null
+                } ?: continue
+                val info = BookImport.inspect(bytes, name)
+                if (!info.isPdf && !BookImport.isEpubZip(bytes)) { log("Skipped $name: not an EPUB or PDF."); continue }
+                books += NewBook(name, bytes, info)
+            } catch (e: Exception) {
+                log("Skipped $name: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+        if (books.isNotEmpty()) runOnUiThread { if (!isFinishing) confirmBooks(device, books) }
+    }.start()
+}
+
+private fun MainActivity.confirmBooks(device: UsbDevice?, books: List<NewBook>) {
     val list = books.joinToString("\n") { "• " + it.info.title + (it.info.author?.let { a -> " — $a" } ?: "") + (if (it.info.isPdf) " (PDF)" else "") }
     val b = MaterialAlertDialogBuilder(this)
         .setTitle("Add ${books.size} book${if (books.size == 1) "" else "s"}")

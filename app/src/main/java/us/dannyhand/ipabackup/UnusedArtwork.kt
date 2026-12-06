@@ -32,6 +32,7 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             val dbFile = libraryCopy(afc, "unusedart") ?: run { log("No music library found on the device."); return@withService }
             val listed = HashMap<Pair<Int, String>, String>() // (folder byte, name) → cache_id
             val used = HashSet<String>()
+            var songRefsRead = false // whether the songs' own cover references (item_extra) could be read
             try {
                 android.database.sqlite.SQLiteDatabase.openDatabase(dbFile.path, null, // our private copy
                     android.database.sqlite.SQLiteDatabase.OPEN_READWRITE or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
@@ -46,6 +47,7 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                         db.rawQuery("SELECT DISTINCT artwork_cache_id FROM $t WHERE artwork_cache_id <> 0", null).use { c ->
                             while (c.moveToNext()) used += c.getLong(0).toString()
                         }
+                        if (t == "item_extra") songRefsRead = true
                     }
                     db.rawQuery("SELECT item_pid FROM item", null).use { c -> while (c.moveToNext()) used += c.getLong(0).toString() }
                 }
@@ -53,6 +55,9 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                 dbFile.parentFile?.deleteRecursively()
             }
             if (listed.isEmpty()) { log("The library lists no artwork, so nothing can be checked against it. Stopping."); return@withService }
+            // Without the songs' own cover references, "unused" can't be judged: only look for files that aren't listed.
+            val judgeUnused = songRefsRead
+            if (!songRefsRead) log("Couldn't read which covers the songs use; only checking for files the library doesn't list.")
 
             val folders = runCatching { afc.readDir(LIB_ART_DIR) }.getOrDefault(emptyList()).sorted()
             val a = ArrayList<UnusedCover>()
@@ -67,7 +72,7 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
                     val id = listed[byte to base]
                     val kind = when {
                         id == null -> a
-                        ArtworkNames.owner(id) !in used -> b
+                        judgeUnused && ArtworkNames.owner(id) !in used -> b
                         else -> continue
                     }
                     val sized = files.map { f -> "$dir/$f" to (runCatching { afc.stat("$dir/$f").size }.getOrDefault(0L)) }

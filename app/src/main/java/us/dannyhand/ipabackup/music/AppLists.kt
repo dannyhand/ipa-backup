@@ -15,7 +15,7 @@ object AppLists {
     class Result(val rows: List<List<String>>, val options: Options) {
         fun text(): String = rows.joinToString("\n", postfix = if (rows.isEmpty()) "" else "\n") { it.joinToString(options.separator) }
         fun csv(): String {
-            val sb = StringBuilder("﻿")
+            val sb = StringBuilder("\uFEFF")
             sb.append(options.fields.joinToString(",") { MusicLists.csvCell(it.label) }).append("\r\n")
             for (r in rows) sb.append(r.joinToString(",") { MusicLists.csvCell(it) }).append("\r\n")
             return sb.toString()

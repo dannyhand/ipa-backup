@@ -40,7 +40,7 @@ object MusicLists {
 
         fun csv(): String {
             val headers = options.fields.flatMap { if (it == Field.ALBUM && options.year) listOf(it.label, "Year") else listOf(it.label) }
-            val sb = StringBuilder("﻿") // so Excel reads it as UTF-8
+            val sb = StringBuilder("\uFEFF") // so Excel reads it as UTF-8
             sb.append(headers.joinToString(",") { csvCell(it) }).append("\r\n")
             for (r in rows) {
                 val cells = options.fields.flatMap { f ->

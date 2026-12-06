@@ -136,6 +136,7 @@ class IpaSaver(private val context: Context) {
 
     fun delete(uri: Uri): Boolean = runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
 
+    @androidx.annotation.RequiresApi(29)
     private fun findUris(fileName: String, sub: String?): List<Uri> {
         val uris = mutableListOf<Uri>()
         context.contentResolver.query(

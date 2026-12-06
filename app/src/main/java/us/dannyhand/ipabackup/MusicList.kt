@@ -142,16 +142,20 @@ private fun MainActivity.runMusicList(o: MusicLists.Options) {
             }
         }
     } else {
-        val db = loadedLibraryCopyOffline("list")
-        if (db == null) { log("Connect the iPod, or load the music library first (Load, under the Library header)."); return }
+        if (loadedLibraryDevice() == null && !java.io.File(filesDir, "libcache").isDirectory) {
+            log("Connect the iPod, or load the music library first (Load, under the Library header)."); return
+        }
         busy = true
         Thread {
             try {
-                writeMusicList(db, o, loadedLibraryDevice() ?: "iPod")
+                // Copying the ~180 MB loaded library takes a moment: off the main thread.
+                val db = loadedLibraryCopyOffline("list")
+                if (db == null) log("Connect the iPod, or load the music library first (Load, under the Library header).")
+                else writeMusicList(db, o, loadedLibraryDevice() ?: "iPod")
             } catch (e: Exception) {
                 log("ERROR: ${e.javaClass.simpleName}: ${e.message}")
             } finally {
-                busy = false
+                runOnUiThread { busy = false }
             }
         }.start()
     }
