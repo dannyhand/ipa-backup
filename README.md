@@ -51,6 +51,8 @@ iTunes and iBooks are trademarks of Apple Inc.
 
 Get the latest .apk from [Releases](https://github.com/dannyhand/ipa-backup/releases)
 
+Optional: [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22us.dannyhand.ipabackup%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fdannyhand%2Fipa-backup%22%2C%22author%22%3A%22dannyhand%22%2C%22name%22%3A%22IPA%20Backup%22%7D)
+
 ## Features
 
 - **Back up apps as `.ipa` files** to `Download/IPA Backup/`, one at a time or all at once
