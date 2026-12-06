@@ -22,8 +22,8 @@ android {
         applicationId = "us.dannyhand.ipabackup"
         minSdk = 24
         targetSdk = 35
-        versionCode = 89
-        versionName = "3.11.0-beta.12"
+        versionCode = 90
+        versionName = "3.11.0"
     }
     signingConfigs {
         if (releaseStoreFile != null) {
