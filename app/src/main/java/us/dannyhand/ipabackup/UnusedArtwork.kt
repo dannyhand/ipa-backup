@@ -115,14 +115,12 @@ internal fun MainActivity.startUnusedArtwork(device: UsbDevice) {
             }
             // The check that matters after a delete: covers the library still uses must still have their files.
             if (judgeUnused) {
-                val missing = listed.entries.filter { (loc, id) ->
-                    loc !in onDisk && (ArtworkNames.owner(id) in used || elsewhere.containsKey(ArtworkNames.owner(id)) || elsewhere.containsKey(id))
-                }
-                log("Covers in use with no files on the iPod: ${missing.size}" + if (missing.isEmpty()) " ✓" else "")
-                if (missing.isNotEmpty()) {
-                    val bySource = missing.groupingBy { (_, id) -> sources[ArtworkNames.owner(id)] ?: elsewhere[ArtworkNames.owner(id)] ?: "?" }.eachCount()
-                    log("  by what uses them: " + bySource.entries.sortedByDescending { it.value }.joinToString { "${it.value} ${it.key}" })
-                }
+                // What shows in Music: songs still on the iPod whose cover has no file. (Entries of deleted songs,
+                // which only linger in play-count, chapter and lyrics tables, have no files by design.)
+                val missing = listed.entries.filter { (loc, id) -> loc !in onDisk && sources[ArtworkNames.owner(id)].let { it == "song" || it == "item pid" } }
+                log("Songs on the iPod whose cover file is missing: ${missing.size}" + if (missing.isEmpty()) " ✓" else "")
+                val other = listed.entries.count { (loc, id) -> loc !in onDisk && sources[ArtworkNames.owner(id)].let { it != "song" && it != "item pid" } }
+                if (other > 0) log("  ($other other entries have no files either: album and composer entries, and covers of songs no longer on the iPod. Normal.)")
                 // A report to check by eye: songs said to have no cover file, and unused entries with how they're stored.
                 runCatching {
                     val sb = StringBuilder("Artwork diagnostics, ${fileStamp()} (${lockdown.deviceName})\n")
@@ -176,8 +174,10 @@ private fun MainActivity.showUnusedArtwork(device: UsbDevice, notListed: List<Un
         addView(TextView(this@showUnusedArtwork).apply {
             textSize = 14f
             text = "Of $total covers on the iPod, these aren't shown with any song. \"Not listed\" files are leftovers the " +
-                "library doesn't know about (for example covers that were replaced). \"Listed\" ones still have a library entry; " +
-                "deleting their files leaves that entry pointing at nothing, which only matters if a song uses it again." +
+                "library doesn't know about. \"Listed\" ones still have a library entry that nothing on the iPod uses, usually " +
+                "covers of songs that were deleted or replaced; iOS leaves those behind. Deleting the files leaves the entry " +
+                "pointing at nothing, the same as for the deleted songs' other covers. The log line \"Songs on the iPod whose " +
+                "cover file is missing\" should read 0 before and after." +
                 (if (warn) "\n\n⚠ That's more than half of them, which is unusual. If the library was just restored or synced, " +
                     "check Music first." else "")
         })
