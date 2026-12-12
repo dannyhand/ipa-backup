@@ -1,4 +1,8 @@
-# IPA Backup (Android app)
+<p align="center">
+  <img src="icons/icon-512.png" width="128" height="128" alt="IPA Backup App Icon">
+</p>
+
+<h1 align="center">IPA Backup for Android</h1>
 
 Back up the apps on an old iPod Touch, iPhone or iPad to your Android phone over a USB cable,
 with no computer, no root on the phone, and no jailbreak needed on the iOS device. See Device support 
